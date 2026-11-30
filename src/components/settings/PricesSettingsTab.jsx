@@ -7,6 +7,7 @@ import { isMissingSchemaError } from '../../utils/clientRecords';
 import TaxRatesCard from './TaxRatesCard';
 import StockPoolsCard from './StockPoolsCard';
 import QuoteTermsCard from './QuoteTermsCard';
+import QuickBooksCard from './QuickBooksCard';
 import {
   PRICE_CATEGORIES, PRICE_UNITS, BONUS_KEY, formatPrice, unitLabel, packageSummary, validatePriceItem, groupPriceItems
 } from '../../utils/priceList';
@@ -224,6 +225,7 @@ export default function PricesSettingsTab() {
       {pools.length > 0 && <StockPoolsCard pools={pools} onChange={setPools} />}
       <TaxRatesCard />
       <QuoteTermsCard />
+      <QuickBooksCard />
     </div>
   );
 }
