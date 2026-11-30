@@ -11,6 +11,7 @@ import { handleQuoteRequest } from './_lib/quoteRequest.js';
 import { handleInboundEmail, handleClientReply } from './_lib/clientMessages.js';
 import { handleQuotePage, handleQuoteSend } from './_lib/quotePage.js';
 import { handleStripeWebhook } from './_lib/stripePay.js';
+import { handleQboCallback, handleQboAction } from './_lib/quickbooks.js';
 
 export const config = {
   api: {
@@ -76,6 +77,16 @@ export default async function handler(req, res) {
     return handleStripeWebhook(req, res, { call: supabaseRest(url, key) });
   }
 
+  // Intuit's redirect after connecting QuickBooks (/api/qbo-callback,
+  // rewritten here). Not admin-checked: the state in the link is signed and
+  // holds the admin who pressed Connect. See api/_lib/quickbooks.js.
+  if (req.query?.route === 'qbo-callback') {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) return res.status(500).json({ ok: false });
+    return handleQboCallback(req, res, { call: supabaseRest(url, key) });
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -116,6 +127,17 @@ export default async function handler(req, res) {
     } catch (err) {
       console.error('signature action failed:', err?.message || err);
       return res.status(500).json({ ok: false, error: 'Could not load or save the signature.' });
+    }
+  }
+
+  // QuickBooks connection status / connect / disconnect (api/_lib/quickbooks.js).
+  if (req.body && typeof req.body === 'object' && ['qbo-status', 'qbo-connect', 'qbo-disconnect'].includes(req.body.action)) {
+    try {
+      const result = await handleQboAction(req.body, { call: supabaseRest(supabaseUrl, serviceRoleKey), adminUserId: adminCheck.adminUserId });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error('quickbooks action failed:', err?.message || err);
+      return res.status(500).json({ ok: false, error: 'Could not reach QuickBooks.' });
     }
   }
 

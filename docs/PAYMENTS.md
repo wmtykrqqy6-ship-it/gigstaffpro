@@ -30,7 +30,10 @@ e-signing are in `docs/QUOTES.md`.
 3. **Balance reminder and late-payment note**: done (see below; SQL
    `20261128130000_add_quote_emails_sent.sql`).
 4. **Tip page**: done (see below). No SQL needed.
-5. QuickBooks sync of payments.
+5. **QuickBooks**: 5a connection done (see below; SQL
+   `20261130120000_add_qbo_connection.sql`). 5b sending payments: waiting on
+   how Dylan's books record them today (invoice + payment or sales receipt,
+   and whether the bank feed already brings in deposits).
 
 ## Payment record (step 1)
 
@@ -129,3 +132,21 @@ e-signing are in `docs/QUOTES.md`.
   amount" to fill in the total, which is then split as before
   (`docs/PAY_RULES.md`). Quotes aren't linked to events yet, so the match is
   by date.
+
+## QuickBooks connection (step 5a)
+
+- `api/_lib/quickbooks.js`. Dylan creates an app at developer.intuit.com
+  (QuickBooks Online, Accounting scope), adds the redirect URI
+  `https://www.gigstaffpro.com/api/qbo-callback`, and puts its keys in Vercel
+  as `QBO_CLIENT_ID` and `QBO_CLIENT_SECRET` (`QBO_ENV=sandbox` for Intuit's
+  test companies).
+- Settings > Prices > **QuickBooks**: Connect opens Intuit's own sign-in
+  page; the callback (`/api/qbo-callback`, rewritten to
+  `api/send-email.js?route=qbo-callback`; the Vercel plan is at its function
+  limit) checks a signed 15-minute state, swaps the code for tokens and
+  stores them encrypted (AES-256-GCM, key derived from the client secret) in
+  `public.qbo_connection`: one row, RLS on with no policies, no access for
+  anon or signed-in users. The card shows the company name; Disconnect
+  revokes the tokens and deletes the row.
+- Access tokens are refreshed automatically when they have less than a
+  minute left; Intuit's refresh token lasts about 100 days from its last use.
