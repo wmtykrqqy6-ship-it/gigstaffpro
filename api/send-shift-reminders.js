@@ -12,6 +12,7 @@ import { sendRouteReminders } from './_lib/routeReminders.js';
 import { sendLeadFollowups } from './_lib/leadFollowups.js';
 import { sendBookedLeadEmails } from './_lib/bookedLeadEmails.js';
 import { sendPaymentReminders } from './_lib/paymentReminders.js';
+import { syncQuickBooks, serviceCall } from './_lib/qboSync.js';
 import { businessNow } from './_lib/routeActions.js';
 import { createClient } from '@supabase/supabase-js';
 import { sendPushFromCron, shiftReminderNotification } from './_lib/push.js';
@@ -200,6 +201,14 @@ async function withRouteReminders(body) {
       : { message: 'Payment emails only go out 9 AM to 6 PM' };
   } catch (err) {
     body.paymentEmails = { error: err.message };
+  }
+  // Booked quotes and payments to QuickBooks (api/_lib/qboSync.js), any hour.
+  try {
+    body.quickbooks = process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? await syncQuickBooks({ call: serviceCall() })
+      : { message: 'Not configured' };
+  } catch (err) {
+    body.quickbooks = { error: err.message };
   }
   return body;
 }

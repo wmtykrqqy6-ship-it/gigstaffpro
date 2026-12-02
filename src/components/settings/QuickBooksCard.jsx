@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { callSignatureApi } from '../../utils/emailSignatureApi';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
+import QuickBooksSyncSettings from './QuickBooksSyncSettings';
 
 // Settings > Prices: "QuickBooks" (docs/PAYMENTS.md step 5). Connect the
 // company's QuickBooks Online with Intuit's sign-in. The tokens stay on the
@@ -53,6 +54,7 @@ export default function QuickBooksCard() {
           {status.error && <button onClick={connect} disabled={busy} className="px-3 py-1.5 bg-red-900 text-white rounded-lg text-sm hover:bg-red-800 disabled:opacity-50">Connect again</button>}
           <button onClick={disconnect} disabled={busy} className="px-3 py-1.5 bg-gray-100 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50">Disconnect</button>
         </div>
+        {!status.error && <div className="w-full"><QuickBooksSyncSettings /></div>}
       </div>
     );
   } else {
