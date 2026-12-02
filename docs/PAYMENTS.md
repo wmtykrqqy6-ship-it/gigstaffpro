@@ -31,9 +31,8 @@ e-signing are in `docs/QUOTES.md`.
    `20261128130000_add_quote_emails_sent.sql`).
 4. **Tip page**: done (see below). No SQL needed.
 5. **QuickBooks**: 5a connection done (see below; SQL
-   `20261130120000_add_qbo_connection.sql`). 5b sending payments: waiting on
-   how Dylan's books record them today (invoice + payment or sales receipt,
-   and whether the bank feed already brings in deposits).
+   `20261130120000_add_qbo_connection.sql`). 5b sending invoices and payments: built (see below; SQL
+   `20261202120000_add_qbo_sync_columns.sql`).
 
 ## Payment record (step 1)
 
@@ -150,3 +149,37 @@ e-signing are in `docs/QUOTES.md`.
   revokes the tokens and deletes the row.
 - Access tokens are refreshed automatically when they have less than a
   minute left; Intuit's refresh token lasts about 100 days from its last use.
+
+## Sending to QuickBooks (step 5b)
+
+Matches how Goodshuffle fills Dylan's QuickBooks today (his screenshots,
+2026-12-01): an **invoice** per booking and **payments** on it; Goodshuffle
+payouts arrive in the bank feed and match as a **transfer** from its holding
+account.
+
+- `api/_lib/qboSync.js`, run every hour by the shift-reminder cron and by
+  **Sync now** in Settings > Prices > QuickBooks (shown once connected).
+  Settings row `qbo_settings`: automatic sync on/off, the start date (only
+  quotes signed on or after it are sent; older and Goodshuffle bookings stay
+  as they are), and which items and accounts to use (guessed from the
+  company's names on first open).
+- Signed quote -> **Invoice** for the customer (found by display name, or
+  created): tables, packages and add-ons on the rentals item ("Product
+  Rentals - All"), staff, delivery, fees, events and discounts on the
+  services item ("Services - All"), sales tax as its own line on the tax
+  item ("Sales Tax"), every line nontaxable (`NON`), service date = event
+  date, due date = balance due date, memo "Event Name: ...".
+- Paid deposit / balance / extra -> **Payment** linked to the invoice.
+  Stripe payments go into the Stripe holding account (a "Stripe" bank account
+  Dylan creates in QuickBooks); the Stripe fee (read from Stripe's balance
+  transaction) is booked as an **expense from that account**, so the account
+  nets to the payout, and the payout matches in the bank feed as a transfer.
+  Payments typed in by hand go to the checks-and-cash account (Undeposited
+  Funds / "Payments to deposit").
+- Not sent: tips, refunds, pending or failed payments, and Stripe test-mode
+  payments (unless `QBO_ENV=sandbox`). Up to 20 invoices and 20 payments per
+  run.
+- Every create carries QuickBooks' `requestid` (`inv-<quote>`,
+  `pay-<payment>`, `fee-<payment>`, `cust-<quote>`), so a retry can't make a
+  duplicate. The QuickBooks ids are saved on `quotes` / `quote_payments`
+  (`qbo_*` columns), with the last error in `qbo_error`.

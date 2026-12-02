@@ -12,6 +12,7 @@ import { handleInboundEmail, handleClientReply } from './_lib/clientMessages.js'
 import { handleQuotePage, handleQuoteSend } from './_lib/quotePage.js';
 import { handleStripeWebhook } from './_lib/stripePay.js';
 import { handleQboCallback, handleQboAction } from './_lib/quickbooks.js';
+import { syncQuickBooks, qboOptions } from './_lib/qboSync.js';
 
 export const config = {
   api: {
@@ -127,6 +128,18 @@ export default async function handler(req, res) {
     } catch (err) {
       console.error('signature action failed:', err?.message || err);
       return res.status(500).json({ ok: false, error: 'Could not load or save the signature.' });
+    }
+  }
+
+  // QuickBooks: items/accounts to pick from, and "Sync now" (api/_lib/qboSync.js).
+  if (req.body && typeof req.body === 'object' && ['qbo-options', 'qbo-sync'].includes(req.body.action)) {
+    try {
+      const call = supabaseRest(supabaseUrl, serviceRoleKey);
+      const result = req.body.action === 'qbo-options' ? await qboOptions({ call }) : await syncQuickBooks({ call, force: true });
+      return res.status(200).json({ ok: true, ...result });
+    } catch (err) {
+      console.error('quickbooks sync action failed:', err?.message || err);
+      return res.status(err?.status === 409 ? 409 : 500).json({ ok: false, error: err?.status === 409 ? 'QuickBooks is not connected.' : 'Could not reach QuickBooks.' });
     }
   }
 
