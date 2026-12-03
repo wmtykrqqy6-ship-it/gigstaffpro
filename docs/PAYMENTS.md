@@ -138,7 +138,9 @@ e-signing are in `docs/QUOTES.md`.
   (QuickBooks Online, Accounting scope), adds the redirect URI
   `https://www.gigstaffpro.com/api/qbo-callback`, and puts its keys in Vercel
   as `QBO_CLIENT_ID` and `QBO_CLIENT_SECRET` (`QBO_ENV=sandbox` for Intuit's
-  test companies).
+  test companies). Done 2026-12-02: Intuit app "GigStaffPro" (private app,
+  workspace "Vegas on Wheels"), production questionnaire submitted, keys in
+  Vercel (Production).
 - Settings > Prices > **QuickBooks**: Connect opens Intuit's own sign-in
   page; the callback (`/api/qbo-callback`, rewritten to
   `api/send-email.js?route=qbo-callback`; the Vercel plan is at its function
