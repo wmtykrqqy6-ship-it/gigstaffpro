@@ -38,6 +38,7 @@ Stack:
 - `docs/QUOTES.md` — quotes and availability (CRM Phase 2): pricing rules, the price list (Settings > Prices), and the build order.
 - `docs/PAYMENTS.md` — deposits, balances and tips on booked quotes (CRM Phase 3): payment record, provider choice, build order.
 - `docs/LOCAL_PRIORITY.md` — "Local crew first": new events open only to workers whose primary market is the event's for 48 hours, then to everyone.
+- `docs/TIME_CLOCK.md` — time clock for the delivery and warehouse crew: clock in/out in the worker portal, admin approval, pay through Payments.
 - Additional files will be added under `docs/` over time for product requirements and business rules — check that directory for relevant context before large changes.
 - This file governs *how* to work in the repo; the audit governs *what state the code is currently in*.
 - If the two ever seem to disagree on a fact about the code, re-verify against the actual source rather than trusting either document blindly — both can go stale.

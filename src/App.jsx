@@ -41,6 +41,7 @@ import StaffView from './components/views/StaffView';
 import PaymentsView from './components/views/PaymentsView';
 import ScheduleView from './components/views/ScheduleView';
 import LogisticsView from './components/views/LogisticsView';
+import TimeClockView from './components/views/TimeClockView';
 import ClientsView from './components/views/ClientsView';
 import LeadsView from './components/views/LeadsView';
 import MessagesView from './components/views/MessagesView';
@@ -1459,6 +1460,16 @@ setAppPositions(storedPositions);
           assignments={assignments}
           timeFormat={timeFormat}
           onEventsChanged={loadEvents}
+        />
+      );
+    }
+    if (currentView === 'timeclock') {
+      return (
+        <TimeClockView
+          workers={workers}
+          positions={positions}
+          timeFormat={timeFormat}
+          getEffectiveRate={getEffectiveRate}
         />
       );
     }

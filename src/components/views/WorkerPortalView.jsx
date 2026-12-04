@@ -13,6 +13,7 @@ import CrewRoute from '../logistics/CrewRoute';
 import WarehouseLoading from '../logistics/WarehouseLoading';
 import RouteNotice from '../logistics/RouteNotice';
 import MeetingPointCard from '../MeetingPointCard';
+import TimeClockCard from '../TimeClockCard';
 import PushSettings from '../PushSettings';
 import { isHostPosition } from '../../utils/meetingPoint';
 import { paidHours } from '../../utils/payHelpers';
@@ -616,6 +617,7 @@ export default function WorkerPortalView({  loggedInWorker,
               <h2 className="text-2xl font-bold text-gray-900">Logistics</h2>
               <p className="text-sm text-gray-600 mt-1">Delivery routes you're on for the next 7 days.</p>
             </div>
+            <TimeClockCard worker={currentWorker} positions={positions} timeFormat={timeFormat} />
             <CrewRoute
               worker={currentWorker}
               events={events}
@@ -632,6 +634,7 @@ export default function WorkerPortalView({  loggedInWorker,
               <h2 className="text-2xl font-bold text-gray-900">Warehouse</h2>
               <p className="text-sm text-gray-600 mt-1">What to load onto each truck for the next 7 days.</p>
             </div>
+            <TimeClockCard worker={currentWorker} positions={positions} timeFormat={timeFormat} />
             {isWarehouseWorker(currentWorker, positions) ? (
               <WarehouseLoading worker={currentWorker} positions={positions} events={events} workers={workers} timeFormat={timeFormat} />
             ) : (
@@ -680,6 +683,9 @@ export default function WorkerPortalView({  loggedInWorker,
 
         {/* One slim line if they're on a vehicle today/tomorrow -> Logistics tab */}
         <RouteNotice worker={currentWorker} onOpen={() => onTabChange?.('logistics')} />
+
+        {/* Time clock for the delivery and warehouse crew (hidden for everyone else) */}
+        <TimeClockCard worker={currentWorker} positions={positions} timeFormat={timeFormat} />
 
         {/* "Turn on notifications" (hidden once on, or dismissed) */}
         <PushSettings worker={currentWorker} variant="banner" />

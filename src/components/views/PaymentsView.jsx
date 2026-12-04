@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { DollarSign, CheckCircle, Clock, Download, AlertCircle, Gift } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
@@ -7,6 +7,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import ClientTipsModal from '../modals/ClientTipsModal';
 import { amountOwed, tipOf } from '../../utils/tipHelpers';
+import { timeEntryPaymentRow, splitPaymentIds } from '../../utils/timeClock';
 
 export default function PaymentsView({
   assignments,
@@ -34,6 +35,39 @@ export default function PaymentsView({
     // an event id = open on that event.
     const [tipsEventId, setTipsEventId] = useState(null);
 
+    // Approved Time Clock shifts (delivery and warehouse crew, see
+    // docs/TIME_CLOCK.md) are paid here too, listed like event shifts.
+    const [timeEntries, setTimeEntries] = useState([]);
+    const loadTimeEntries = useCallback(async () => {
+      const { data, error } = await supabase
+        .from('time_entries')
+        .select('*')
+        .eq('status', 'approved');
+      // Before the time clock migration is run the table doesn't exist:
+      // Payments just shows event shifts as before.
+      if (!error) setTimeEntries(data || []);
+    }, []);
+    useEffect(() => { loadTimeEntries(); }, [loadTimeEntries]);
+
+    const reloadPayments = () => {
+      onReloadAssignments();
+      loadTimeEntries();
+    };
+
+    // Sets payment_status on a mix of assignment and time clock rows.
+    const setPaymentStatus = async (ids, status) => {
+      const { assignmentIds, timeEntryIds } = splitPaymentIds(ids);
+      const fields = { payment_status: status, paid_at: status === 'paid' ? new Date().toISOString() : null };
+      if (assignmentIds.length) {
+        const { error } = await supabase.from('assignments').update(fields).in('id', assignmentIds);
+        if (error) throw error;
+      }
+      if (timeEntryIds.length) {
+        const { error } = await supabase.from('time_entries').update(fields).in('id', timeEntryIds);
+        if (error) throw error;
+      }
+    };
+
     // Get all assignments with payment data
     const assignmentsWithDetails = assignments
       .map(assignment => {
@@ -41,7 +75,10 @@ export default function PaymentsView({
         const event = events.find(e => e.id === assignment.event_id);
         return { ...assignment, worker, event };
       })
-      .filter(a => a.worker && a.event); // Only show assignments with valid worker and event
+      .filter(a => a.worker && a.event) // Only show assignments with valid worker and event
+      .concat(timeEntries
+        .map(entry => ({ ...timeEntryPaymentRow(entry, getPositionLabel(entry.position)), worker: workers.find(w => w.id === entry.worker_id) }))
+        .filter(r => r.worker));
 
     // Apply filters
     const filteredAssignments = assignmentsWithDetails.filter(assignment => {
@@ -112,17 +149,9 @@ export default function PaymentsView({
       if (!(await confirm('Mark this payment as paid?'))) return;
 
       try {
-        const { error } = await supabase
-          .from('assignments')
-          .update({
-            payment_status: 'paid',
-            paid_at: new Date().toISOString()
-          })
-          .eq('id', assignmentId);
+        await setPaymentStatus([assignmentId], 'paid');
 
-        if (error) throw error;
-
-        onReloadAssignments();
+        reloadPayments();
         notify('Payment marked as paid!');
       } catch (error) {
         notify('Error updating payment status: ' + error.message);
@@ -133,17 +162,9 @@ export default function PaymentsView({
       if (!(await confirm('Mark this payment as pending (unpaid)?'))) return;
 
       try {
-        const { error } = await supabase
-          .from('assignments')
-          .update({
-            payment_status: 'pending',
-            paid_at: null
-          })
-          .eq('id', assignmentId);
+        await setPaymentStatus([assignmentId], 'pending');
 
-        if (error) throw error;
-
-        onReloadAssignments();
+        reloadPayments();
         notify('Payment marked as pending!');
       } catch (error) {
         notify('Error updating payment status: ' + error.message);
@@ -183,18 +204,10 @@ export default function PaymentsView({
 
       setBulkActionLoading(true);
       try {
-        const { error } = await supabase
-          .from('assignments')
-          .update({
-            payment_status: 'paid',
-            paid_at: new Date().toISOString()
-          })
-          .in('id', selectedAssignments);
-
-        if (error) throw error;
+        await setPaymentStatus(selectedAssignments, 'paid');
 
         setSelectedAssignments([]);
-        onReloadAssignments();
+        reloadPayments();
         notify(`${selectedAssignments.length} payments marked as paid!`);
       } catch (error) {
         notify('Error updating payments: ' + error.message);
@@ -213,18 +226,10 @@ export default function PaymentsView({
 
       setBulkActionLoading(true);
       try {
-        const { error } = await supabase
-          .from('assignments')
-          .update({
-            payment_status: 'pending',
-            paid_at: null
-          })
-          .in('id', selectedAssignments);
-
-        if (error) throw error;
+        await setPaymentStatus(selectedAssignments, 'pending');
 
         setSelectedAssignments([]);
-        onReloadAssignments();
+        reloadPayments();
         notify(`${selectedAssignments.length} payments marked as pending!`);
       } catch (error) {
         notify('Error updating payments: ' + error.message);
@@ -879,7 +884,7 @@ export default function PaymentsView({
                     </div>
                     <div className="text-right">
                       <p className="text-2xl font-bold text-gray-900">${group.totalPay.toFixed(2)}</p>
-                      {groupBy === 'event' && (
+                      {groupBy === 'event' && !group.event.isTimeClock && (
                         <button
                           onClick={() => setTipsEventId(group.event.id)}
                           className="text-xs text-red-900 hover:underline font-medium flex items-center gap-1 ml-auto"

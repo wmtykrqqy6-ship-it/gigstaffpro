@@ -13,7 +13,8 @@ import {
   Truck,
   Briefcase,
   Inbox,
-  Mail
+  Mail,
+  Timer
 } from 'lucide-react';
 
 export default function Navigation({
@@ -49,6 +50,7 @@ export default function Navigation({
     { id: 'schedule', label: 'Schedule', icon: Clock },
     { id: 'applications', label: 'Applications', icon: FileText, badge: pendingApplicationsCount },
     { id: 'logistics', label: 'Logistics', icon: Truck },
+    { id: 'timeclock', label: 'Time Clock', icon: Timer },
     { id: 'staff', label: 'Staff', icon: Users },
     ...(paymentTrackingEnabled ? [{ id: 'payments', label: 'Payments', icon: DollarSign }] : []),
     { id: 'reports', label: 'Reports', icon: ClipboardList, badge: pendingReportsCount },
