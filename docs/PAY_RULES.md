@@ -50,3 +50,10 @@ Sometimes a client adds a tip to an event. Decided with Dylan: **split evenly pe
   Total With Tips columns.
 - If someone's tip changes after their shift was marked paid, saving moves that shift back to
   Pending so the tip isn't missed.
+
+## Time clock hours (2026-12-04)
+
+Delivery and warehouse crew clock in and out; an admin approves the hours on the Time Clock page.
+Pay = clocked hours (to the minute) × the worker's hourly rate for that job, same rate lookup as
+above. No minimum hours, travel pay or holiday multiplier. Approved shifts are paid in Payments with
+event shifts. Details: `docs/TIME_CLOCK.md`.

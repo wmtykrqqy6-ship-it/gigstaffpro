@@ -20,6 +20,7 @@ import { handleSetMeetingPoint } from './_lib/meetingPoint.js';
 import { bearerToken, resolveWorkerIdentity, decideWorkerAccess, workerAuthEnforced } from './_lib/verifyWorker.js';
 import { handlePushConfig, handleSavePushSubscription, handleRemovePushSubscription, handleListMessages } from './_lib/push.js';
 import { localPriorityBlock } from './_lib/localPriority.js';
+import { handleTimeClockStatus, handleClockIn, handleClockOut } from './_lib/timeClock.js';
 
 // Neither 'signup' nor 'updateProfile' requires any session at all (no real
 // worker session token exists yet, per the file header above), so each is
@@ -629,6 +630,15 @@ export default async function handler(req, res) {
         break;
       case 'listMessages':
         result = await handleListMessages(supabase, params);
+        break;
+      case 'timeClockStatus':
+        result = await handleTimeClockStatus(supabase, params);
+        break;
+      case 'clockIn':
+        result = await handleClockIn(supabase, params);
+        break;
+      case 'clockOut':
+        result = await handleClockOut(supabase, params);
         break;
       default:
         return res.status(400).json({ ok: false, error: 'Unknown action' });
