@@ -4,6 +4,7 @@
 
 import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
+import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
 // Service-role, not anon: this handler creates/updates assignments and
@@ -325,7 +326,8 @@ export default async function handler(req, res) {
 <hr style="border:none;border-top:1px solid #f3f4f6;margin:14px 0 10px">
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">View your schedule in the <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">staff portal</a><br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-        const confirmHtml = renderEmailShell({ subtitle: 'Booking Confirmed', bodyHtml: confirmBody });
+        const officePhone = await getOfficePhoneRest(SUPABASE_URL, headers);
+        const confirmHtml = renderEmailShell({ subtitle: 'Booking Confirmed', bodyHtml: confirmBody, contactPhone: officePhone });
 
         const resendKey = process.env.RESEND_API_KEY;
         if (resendKey) {

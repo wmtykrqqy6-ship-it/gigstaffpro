@@ -21,6 +21,7 @@ import { bearerToken, resolveWorkerIdentity, decideWorkerAccess, workerAuthEnfor
 import { handlePushConfig, handleSavePushSubscription, handleRemovePushSubscription, handleListMessages } from './_lib/push.js';
 import { localPriorityBlock } from './_lib/localPriority.js';
 import { handleTimeClockStatus, handleClockIn, handleClockOut } from './_lib/timeClock.js';
+import { daysUntilEvent, checkCancellation, recordAndAlert } from './_lib/workerCancellations.js';
 
 // Neither 'signup' nor 'updateProfile' requires any session at all (no real
 // worker session token exists yet, per the file header above), so each is
@@ -242,14 +243,14 @@ async function handleApply(supabase, { eventId, workerId, position }) {
   return { status: 200, body: { ok: true, result: isFirstCome ? 'approved' : 'pending' } };
 }
 
-async function handleCancelAssignment(supabase, { assignmentId, workerId }, host) {
+async function handleCancelAssignment(supabase, { assignmentId, workerId, reason }, host) {
   if (!assignmentId || !workerId) {
     return { status: 400, body: { ok: false, error: 'assignmentId and workerId are required' } };
   }
 
   const { data: assignment, error: fetchError } = await supabase
     .from('assignments')
-    .select('id, worker_id, status, event_id, position, events(date)')
+    .select('id, worker_id, status, event_id, position, events(id, name, date, time)')
     .eq('id', assignmentId)
     .maybeSingle();
   if (fetchError) throw fetchError;
@@ -260,13 +261,12 @@ async function handleCancelAssignment(supabase, { assignmentId, workerId }, host
     return { status: 400, body: { ok: false, error: 'This assignment is not currently confirmed' } };
   }
 
-  const eventDate = assignment.events?.date;
-  if (eventDate) {
-    const [y, m, d] = eventDate.split('-').map(Number);
-    const daysUntil = Math.ceil((new Date(y, m - 1, d) - new Date()) / (1000 * 60 * 60 * 24));
-    if (daysUntil < 7) {
-      return { status: 400, body: { ok: false, error: `This event is ${daysUntil} day${daysUntil !== 1 ? 's' : ''} away. Events within 7 days can't be cancelled online — contact your admin directly.` } };
-    }
+  // "Can't make it" (docs/WORKER_CANCELLATIONS.md): allowed up to the event
+  // date; inside 7 days a reason is required and the cancel is logged late.
+  const daysUntil = daysUntilEvent(assignment.events?.date);
+  const check = checkCancellation({ daysUntil, reason });
+  if (!check.ok) {
+    return { status: 400, body: { ok: false, error: check.error, needsReason: !!check.needsReason } };
   }
 
   const { error: deleteError } = await supabase.from('assignments').delete().eq('id', assignmentId);
@@ -288,7 +288,23 @@ async function handleCancelAssignment(supabase, { assignmentId, workerId }, host
     if (promoResult?.promoted) promoted = promoResult.workerName || true;
   } catch (_) {}
 
-  return { status: 200, body: { ok: true, promoted } };
+  // Log it and email the office admins. Best-effort: the cancel is done.
+  let worker = { id: workerId };
+  try {
+    const { data } = await supabase.from('workers').select('id, name, phone').eq('id', workerId).maybeSingle();
+    if (data) worker = data;
+  } catch (_) {}
+  await recordAndAlert(supabase, {
+    worker,
+    event: assignment.events || { id: assignment.event_id },
+    position: assignment.position,
+    reason: check.reason,
+    daysUntil,
+    late: check.late,
+    promoted,
+  });
+
+  return { status: 200, body: { ok: true, promoted, late: check.late } };
 }
 
 async function handleLeaveStandby(supabase, { assignmentId, workerId }) {

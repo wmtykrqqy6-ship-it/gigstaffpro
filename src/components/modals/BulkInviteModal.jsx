@@ -4,6 +4,7 @@ import { supabase } from '../../supabaseClient';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import { renderEmailShell } from '../../utils/emailShell.js';
+import { loadOfficePhone } from '../../utils/officePhone';
 import { escapeHtml } from '../../utils/escapeHtml.js';
 
 export default function BulkInviteModal({ open, onClose, onSessionExpired }) {
@@ -49,7 +50,7 @@ export default function BulkInviteModal({ open, onClose, onSessionExpired }) {
       <p style="color:#6b7280;font-size:13px;margin-top:20px;border-top:1px solid #f3f4f6;padding-top:16px">
         Once you're in, you can view upcoming events, manage your schedule, and apply for positions.
       </p>`;
-    const html = renderEmailShell({ subtitle: 'Staff Portal Invitation', bodyHtml: body });
+    const html = renderEmailShell({ subtitle: 'Staff Portal Invitation', bodyHtml: body, contactPhone: await loadOfficePhone() });
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     const token = sessionData?.session?.access_token;
 

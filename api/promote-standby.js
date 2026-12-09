@@ -22,6 +22,7 @@
 import { verifyAdminRequest } from './_lib/verifyAdmin.js';
 import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
+import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -187,7 +188,8 @@ export default async function handler(req, res) {
 <hr style="border:none;border-top:1px solid #f3f4f6;margin:14px 0 10px">
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">View your schedule in the <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">staff portal</a><br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-        const promoHtml = renderEmailShell({ subtitle: 'Spot Opened Up', bodyHtml: promoBody });
+        const officePhone = await getOfficePhoneRest(SUPABASE_URL, headers);
+        const promoHtml = renderEmailShell({ subtitle: 'Spot Opened Up', bodyHtml: promoBody, contactPhone: officePhone });
 
         const resendKey = process.env.RESEND_API_KEY;
         if (resendKey) {

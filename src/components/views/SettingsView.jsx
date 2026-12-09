@@ -8,6 +8,7 @@ import AddressAutocomplete from '../AddressAutocomplete';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import MinimumHoursCard from '../settings/MinimumHoursCard';
+import OfficePhoneCard from '../settings/OfficePhoneCard';
 import ClientAccessLogCard from '../settings/ClientAccessLogCard';
 import EmailSettingsTab from '../settings/EmailSettingsTab';
 import PricesSettingsTab from '../settings/PricesSettingsTab';
@@ -1460,6 +1461,7 @@ export default function SettingsView({
 
 
       {/* ── SYSTEM TAB ── */}
+      {activeTab === 'general' && <OfficePhoneCard />}
       {activeTab === 'general' && (
         <div className="space-y-0 bg-white rounded-lg shadow overflow-hidden">
 
