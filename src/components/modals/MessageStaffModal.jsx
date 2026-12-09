@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Send } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { renderEmailShell } from '../../utils/emailShell';
+import { loadOfficePhone } from '../../utils/officePhone';
 import { escapeHtml } from '../../utils/escapeHtml';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -179,7 +180,7 @@ export default function MessageStaffModal({
     }
 
     const bodyHtml = `<p style="white-space:pre-wrap;margin:0">${escapeHtml(message)}</p>`;
-    const html = renderEmailShell({ subtitle: 'A message from your event admin', bodyHtml, headerEmoji: '📣' });
+    const html = renderEmailShell({ subtitle: 'A message from your event admin', bodyHtml, headerEmoji: '📣', contactPhone: await loadOfficePhone() });
 
     // Push first, in one request (fire-and-forget; email below is unaffected).
     let pushed = 0;

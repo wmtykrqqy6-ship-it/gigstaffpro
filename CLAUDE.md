@@ -39,6 +39,7 @@ Stack:
 - `docs/PAYMENTS.md` — deposits, balances and tips on booked quotes (CRM Phase 3): payment record, provider choice, build order.
 - `docs/LOCAL_PRIORITY.md` — "Local crew first": new events open only to workers whose primary market is the event's for 48 hours, then to everyone.
 - `docs/TIME_CLOCK.md` — time clock for the delivery and warehouse crew: clock in/out in the worker portal, admin approval, pay through Payments.
+- `docs/WORKER_CANCELLATIONS.md` — "Can't make it": workers cancel in the app (late ones need a reason), the office is emailed, and every worker email says to call or text the office phone (Settings > System).
 - Additional files will be added under `docs/` over time for product requirements and business rules — check that directory for relevant context before large changes.
 - This file governs *how* to work in the repo; the audit governs *what state the code is currently in*.
 - If the two ever seem to disagree on a fact about the code, re-verify against the actual source rather than trusting either document blindly — both can go stale.

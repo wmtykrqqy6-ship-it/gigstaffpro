@@ -9,7 +9,11 @@
 // emailShell.js is the same function for the two src/ modals that send
 // email via api/send-email.js, kept as an independent copy since api/
 // isn't bundled through Vite.
-export function renderEmailShell({ subtitle, bodyHtml, headerEmoji = '🎰' }) {
+import { cancelNoticeHtml } from './workerCancellations.js';
+
+// contactPhone: pass it on every email to a WORKER (not clients) to add the
+// "Can't make it? Call or text the office" box (docs/WORKER_CANCELLATIONS.md).
+export function renderEmailShell({ subtitle, bodyHtml, headerEmoji = '🎰', contactPhone }) {
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 </head><body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,sans-serif">
@@ -19,7 +23,7 @@ export function renderEmailShell({ subtitle, bodyHtml, headerEmoji = '🎰' }) {
     <div style="font-size:13px;color:#fca5a5;margin-top:4px">${subtitle}</div>
   </div>
   <div style="background:#fff;padding:24px 20px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px">
-    ${bodyHtml}
+    ${bodyHtml}${contactPhone ? cancelNoticeHtml(contactPhone) : ''}
   </div>
 </div>
 </body></html>`;

@@ -7,6 +7,7 @@ import { RELIABILITY_THRESHOLDS } from '../../utils/reliabilityHelpers';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import { renderEmailShell } from '../../utils/emailShell.js';
+import { loadOfficePhone } from '../../utils/officePhone';
 import { escapeHtml } from '../../utils/escapeHtml.js';
 
 // Find the position definition on an event that corresponds to an application's position value
@@ -96,7 +97,7 @@ export default function ApplicationsView({
 <hr style="border:none;border-top:1px solid #f3f4f6;margin:14px 0 10px">
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">View your schedule in the <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">staff portal</a><br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-      const html = renderEmailShell({ subtitle: 'Booking Confirmed', bodyHtml: body });
+      const html = renderEmailShell({ subtitle: 'Booking Confirmed', bodyHtml: body, contactPhone: await loadOfficePhone() });
 
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;

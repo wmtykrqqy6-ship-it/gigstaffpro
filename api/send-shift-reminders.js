@@ -8,6 +8,7 @@
 
 import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
+import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 import { sendRouteReminders } from './_lib/routeReminders.js';
 import { sendLeadFollowups } from './_lib/leadFollowups.js';
 import { sendBookedLeadEmails } from './_lib/bookedLeadEmails.js';
@@ -99,7 +100,7 @@ async function sendEmail({ to, subject, html }) {
 
 // ── Email HTML builder ────────────────────────────────────────────────
 
-function buildReminderEmail({ worker, event, assignment, hoursUntil }) {
+function buildReminderEmail({ worker, event, assignment, hoursUntil, officePhone }) {
   const timeStr = event.time
     ? (event.end_time
         ? `${fmtTime(event.time)} – ${fmtTime(event.end_time)}`
@@ -159,7 +160,7 @@ function buildReminderEmail({ worker, event, assignment, hoursUntil }) {
 
   return {
     subject: `⏰ Reminder: ${event.name} is ${urgencyLabel}`,
-    html: renderEmailShell({ subtitle: `Shift Reminder — ${hoursUntil} hours until your shift`, bodyHtml: body }),
+    html: renderEmailShell({ subtitle: `Shift Reminder — ${hoursUntil} hours until your shift`, bodyHtml: body, contactPhone: officePhone }),
   };
 }
 
@@ -233,6 +234,7 @@ export default async function handler(req, res) {
 
   const now = new Date();
   const results = { checked: 0, sent: 0, skipped: 0, errors: [] };
+  const officePhone = await getOfficePhoneRest(SUPABASE_URL, sbHeaders());
 
   try {
     // 1. Fetch all filled assignments with event + worker data. Excludes
@@ -316,7 +318,7 @@ export default async function handler(req, res) {
 
         // Build and send email
         const { subject, html } = buildReminderEmail({
-          worker, event, assignment: asg, hoursUntil: tier,
+          worker, event, assignment: asg, hoursUntil: tier, officePhone,
         });
 
         try {

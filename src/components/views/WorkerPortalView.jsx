@@ -21,6 +21,8 @@ import { amountOwed, tipOf } from '../../utils/tipHelpers';
 import { isWarehouseWorker } from '../../utils/logistics/dispatch';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
+import CantMakeItModal from '../CantMakeItModal';
+import { loadOfficePhone, DEFAULT_OFFICE_PHONE } from '../../utils/officePhone';
 
 // Check-in status/action for one assignment. Was duplicated verbatim
 // between the List View's assignment card and the Calendar view's per-day
@@ -169,6 +171,10 @@ export default function WorkerPortalView({  loggedInWorker,
         .sort((a, b) => a.worker.name.localeCompare(b.worker.name));
     };
     const [selectedEventModal, setSelectedEventModal] = useState(null);
+    // "Can't make it" (docs/WORKER_CANCELLATIONS.md)
+    const [cantMakeIt, setCantMakeIt] = useState(null); // assignment being cancelled
+    const [officePhone, setOfficePhone] = useState(DEFAULT_OFFICE_PHONE);
+    React.useEffect(() => { loadOfficePhone().then(setOfficePhone); }, []);
     const [showReportModal, setShowReportModal] = useState(false);
     const [reportEvent, setReportEvent] = useState(null);
     const [submittedReportEventIds, setSubmittedReportEventIds] = useState(new Set());
@@ -260,53 +266,9 @@ export default function WorkerPortalView({  loggedInWorker,
 
     const totalEarnings = currentWorker.earnings || 0;
 
-    const cancelAssignment = async (assignment) => {
-      // parseDateSafe (already used 3 lines below for display) parses in
-      // local time; the plain `new Date("YYYY-MM-DD")` this used before
-      // parses as UTC midnight instead, which in negative-UTC-offset zones
-      // during evening local hours could compute daysUntil one short of the
-      // true local-calendar difference -- occasionally blocking a
-      // cancellation that should still be allowed under the 7-day cutoff.
-      const eventDate = parseDateSafe(assignment.event.date);
-      const now = new Date();
-      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const daysUntil = Math.ceil((eventDate - todayMidnight) / (1000 * 60 * 60 * 24));
-      
-      // Check if within 7 days
-      if (daysUntil < 7) {
-        notify(
-          `⚠️ Cannot Cancel\n\n` +
-          `This event is ${daysUntil} day${daysUntil !== 1 ? 's' : ''} away.\n\n` +
-          `Events within 7 days cannot be cancelled online.\n` +
-          `Please contact your admin directly if you need to cancel.`
-        );
-        return;
-      }
-
-      if (!(await confirm(
-        `Cancel your assignment to "${assignment.event.name}"?\n\n` +
-        `Position: ${getPositionLabel(assignment.position)}\n` +
-        `Date: ${parseDateSafe(assignment.event.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}\n\n` +
-        `This will remove you from the event.`
-      ))) {
-        return;
-      }
-
-      try {
-        const res = await workerFetch({
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'cancelAssignment', assignmentId: assignment.id, workerId: currentWorker.id })
-        });
-        const result = await res.json();
-        if (!result.ok) throw new Error(result.error || 'Cancel failed');
-
-        onReloadAssignments();
-        notify('✓ Assignment cancelled successfully.');
-      } catch (error) {
-        notify('Error cancelling assignment: ' + error.message);
-      }
-    };
+    // Opens the "Can't make it" form; the server frees the spot, moves up
+    // standby, logs it and emails the office (late ones need a reason).
+    const cancelAssignment = (assignment) => setCantMakeIt(assignment);
 
     const checkIn = async (assignment) => {
       try {
@@ -348,7 +310,7 @@ export default function WorkerPortalView({  loggedInWorker,
             `⚠️ Cannot Switch Position\n\n` +
             `This event is ${daysUntil} day${daysUntil !== 1 ? 's' : ''} away.\n\n` +
             `Position changes within 7 days require admin approval.\n` +
-            `Please contact your admin directly.`
+            `Please call or text the office at ${officePhone}.`
           );
           return;
         }
@@ -596,6 +558,19 @@ export default function WorkerPortalView({  loggedInWorker,
 
     return (
       <div className="space-y-6">
+        {cantMakeIt && (
+          <CantMakeItModal
+            assignment={cantMakeIt}
+            workerId={currentWorker.id}
+            officePhone={officePhone}
+            onClose={() => setCantMakeIt(null)}
+            onDone={(result) => {
+              setCantMakeIt(null);
+              onReloadAssignments();
+              notify(`✓ You're off this shift and the office has been told.${result?.late ? ` If it's urgent, also call ${officePhone}.` : ''}`);
+            }}
+          />
+        )}
         {/* Header with worker info - Only show on dashboard */}
         {currentTab === 'dashboard' && (
           <div className="bg-gradient-to-r from-red-900 to-black text-white rounded-lg shadow-lg p-6">
@@ -1489,18 +1464,14 @@ export default function WorkerPortalView({  loggedInWorker,
 
                     {/* Cancel Button */}
                     <div className="mt-4 pt-4 border-t flex items-center justify-between">
-                      {canCancel ? (
+                      {daysUntil >= 0 && (
                         <button
                           onClick={() => cancelAssignment(assignment)}
                           className="text-red-600 hover:text-red-800 text-sm font-medium flex items-center space-x-1"
                         >
                           <XCircle size={16} />
-                          <span>Cancel Assignment</span>
+                          <span>Can't make it</span>
                         </button>
-                      ) : (
-                        <div className="text-xs text-gray-500">
-                          ⚠️ Cannot cancel within 7 days - contact admin
-                        </div>
                       )}
                       <div className="text-xs text-gray-500">
                         {daysUntil} day{daysUntil !== 1 ? 's' : ''} away
@@ -1817,21 +1788,17 @@ export default function WorkerPortalView({  loggedInWorker,
 
                         {/* Cancel Button */}
                         <div className="mt-3 pt-3 border-t flex items-center justify-between">
-                          {canCancel ? (
+                          {daysUntil >= 0 && (
                             <button
                               onClick={() => {
                                 cancelAssignment(assignment);
-                                setSelectedEventModal(null); // Close modal after cancel
+                                setSelectedEventModal(null); // Close modal; the Can't make it form opens
                               }}
                               className="text-red-600 hover:text-red-800 text-sm font-medium flex items-center space-x-1"
                             >
                               <XCircle size={16} />
-                              <span>Cancel Assignment</span>
+                              <span>Can't make it</span>
                             </button>
-                          ) : (
-                            <div className="text-xs text-gray-500">
-                              ⚠️ Cannot cancel within 7 days - contact admin
-                            </div>
                           )}
                           <div className="text-xs text-gray-500">
                             {daysUntil} day{daysUntil !== 1 ? 's' : ''} away

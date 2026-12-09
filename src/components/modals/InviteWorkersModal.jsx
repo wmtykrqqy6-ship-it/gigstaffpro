@@ -5,6 +5,7 @@ import { getPositionLabel, getPayRateKey, positionMatches, isAssignmentFilled } 
 import { getHostLabel } from '../../utils/hostLabelHelper';
 import { RELIABILITY_THRESHOLDS } from '../../utils/reliabilityHelpers';
 import { renderEmailShell } from '../../utils/emailShell.js';
+import { loadOfficePhone } from '../../utils/officePhone';
 import { escapeHtml } from '../../utils/escapeHtml.js';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -320,7 +321,7 @@ ${detailsHtml}
 ${invitePayHtml}
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">Or <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">log in to the staff portal</a> to respond.<br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-        const html = renderEmailShell({ subtitle: "You've been invited — please respond", bodyHtml: body });
+        const html = renderEmailShell({ subtitle: "You've been invited — please respond", bodyHtml: body, contactPhone: await loadOfficePhone() });
 
         const emailRes = await fetch('/api/send-email', {
           method: 'POST',
@@ -488,7 +489,7 @@ ${riDetailsHtml}
 ${reInvitePayHtml}
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">Or <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">log in to the staff portal</a> to respond.<br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-        const html = renderEmailShell({ subtitle: "You've been invited — please respond", bodyHtml: riBody });
+        const html = renderEmailShell({ subtitle: "You've been invited — please respond", bodyHtml: riBody, contactPhone: await loadOfficePhone() });
         const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
         const accessToken = sessionData?.session?.access_token;
 
@@ -552,7 +553,7 @@ ${reInvitePayHtml}
 <hr style="border:none;border-top:1px solid #f3f4f6;margin:12px 0 10px">
 <p style="color:#9ca3af;font-size:11px;text-align:center;margin:12px 0 0">Or <a href="https://gigstaffpro.vercel.app" style="color:#7c0a02">log in to the staff portal</a><br><strong style="color:#7c0a02">Vegas on Wheels</strong></p>`;
 
-      const html = renderEmailShell({ subtitle: '⏰ Reminder — please respond', bodyHtml: nudgeBody });
+      const html = renderEmailShell({ subtitle: '⏰ Reminder — please respond', bodyHtml: nudgeBody, contactPhone: await loadOfficePhone() });
 
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;

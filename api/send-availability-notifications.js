@@ -6,6 +6,7 @@
 
 import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
+import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 import { availabilityAudience, isLocalWorker } from './_lib/localPriority.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
@@ -52,7 +53,7 @@ async function sendEmail({ to, subject, html }) {
   return res.ok;
 }
 
-function buildAvailabilityEmail({ worker, event, rank, positions, localFirst = false }) {
+function buildAvailabilityEmail({ worker, event, rank, positions, localFirst = false, officePhone }) {
   const timeStr = event.time
     ? (event.end_time ? `${fmtTime(event.time)} – ${fmtTime(event.end_time)}` : fmtTime(event.time))
     : '';
@@ -114,7 +115,7 @@ function buildAvailabilityEmail({ worker, event, rank, positions, localFirst = f
 
   return {
     subject: `New shift available: ${event.name} on ${fmtDate(event.date)}`,
-    html: renderEmailShell({ subtitle: 'New Shift Available — Sign up before it fills up', bodyHtml: body }),
+    html: renderEmailShell({ subtitle: 'New Shift Available — Sign up before it fills up', bodyHtml: body, contactPhone: officePhone }),
   };
 }
 
@@ -135,6 +136,7 @@ export default async function handler(req, res) {
   if (!RESEND_KEY) return res.status(500).json({ error: 'Email service not configured' });
 
   const results = { checked: 0, sent: 0, skipped: 0, errors: [] };
+  const officePhone = await getOfficePhoneRest(SUPABASE_URL, sbHeaders());
 
   try {
     // 1. Load rank access days from settings
@@ -266,6 +268,7 @@ export default async function handler(req, res) {
             rank,
             positions: event.positions || [],
             localFirst: audience.localOnly,
+            officePhone,
           });
 
           try {

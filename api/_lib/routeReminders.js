@@ -13,6 +13,7 @@
 import { escapeHtml } from './escapeHtml.js';
 import { routeReminderNotification } from './push.js';
 import { renderEmailShell, htmlToPlainText } from './emailShell.js';
+import { getOfficePhoneRest } from './workerCancellations.js';
 import { businessNow } from './routeActions.js';
 
 export const SEND_FROM_HOUR = 16; // 4 PM business time, the day before
@@ -64,7 +65,7 @@ const mapsUrl = (address) => `https://www.google.com/maps/dir/?api=1&destination
 //   run: daily_runs row; truck: trucks row; worker/teammate: { name, email }
 //   stops: the run's run_stops; loads: the run's run_loads
 //   allocations: allocations for those loads; eventsById: { id: event }
-export function buildRouteReminder({ run, truck, worker, teammate, stops, loads, allocations, eventsById }) {
+export function buildRouteReminder({ run, truck, worker, teammate, stops, loads, allocations, eventsById, officePhone }) {
   const loadSeq = Object.fromEntries(loads.map(l => [l.id, l.sequence]));
   const ordered = stops.slice().sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
   const vehicle = run.is_personal ? 'your own vehicle' : `the ${truck?.name || ''} truck`.replace('  ', ' ');
@@ -110,7 +111,7 @@ export function buildRouteReminder({ run, truck, worker, teammate, stops, loads,
       Times can still change — your route in the staff portal is always the latest.
     </p>`;
 
-  const html = renderEmailShell({ subtitle: 'Tomorrow\'s route', bodyHtml: body, headerEmoji: '🚚' });
+  const html = renderEmailShell({ subtitle: 'Tomorrow\'s route', bodyHtml: body, headerEmoji: '🚚', contactPhone: officePhone });
   const subject = `🚚 Tomorrow's route: ${run.is_personal ? 'personal vehicle' : `${truck?.name || ''} truck`} — ${stopCount} stop${stopCount === 1 ? '' : 's'}`;
   return { subject, html, text: htmlToPlainText(html) };
 }
@@ -161,6 +162,7 @@ export async function sendRouteReminders({ now = businessNow(), env = process.en
   const workersById = Object.fromEntries(workers.map(w => [w.id, w]));
   const trucksById = Object.fromEntries(trucks.map(t => [t.id, t]));
   const sentSet = new Set(sent.map(s => `${s.run_id}:${s.worker_id}`));
+  const officePhone = await getOfficePhoneRest(url, headers, fetchImpl);
 
   for (const run of runs) {
     const runStops = stops.filter(s => s.run_id === run.id && eventsById[s.event_id]?.status !== 'cancelled');
@@ -172,7 +174,7 @@ export async function sendRouteReminders({ now = businessNow(), env = process.en
       const teammateId = crew.find(id => id !== workerId);
       const { subject, html, text } = buildRouteReminder({
         run, truck: trucksById[run.truck_id], worker, teammate: teammateId ? workersById[teammateId] : null,
-        stops: runStops, loads: loads.filter(l => l.run_id === run.id), allocations, eventsById
+        stops: runStops, loads: loads.filter(l => l.run_id === run.id), allocations, eventsById, officePhone
       });
       try {
         const r = await fetchImpl('https://api.resend.com/emails', {
