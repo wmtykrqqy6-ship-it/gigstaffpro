@@ -26,9 +26,15 @@ data goes in"), decided with Dylan 2026-11-21.
 - **Server checks:** `requireFullAdmin()` in `api/_lib/verifyAdmin.js` refuses
   sales managers on worker PIN routes (`admin-set-worker-pin`,
   `admin-worker-migration-status`) and QuickBooks actions.
-- **Not enforced in the database yet:** RLS (`is_admin()`) still treats both
-  roles the same, so a sales manager who knows how could read pay or worker
-  tables directly. Closing that needs a migration that splits `is_admin()`.
+- **Database** (`20261210150000_sales_managers_no_pay_or_worker_writes.sql`,
+  run 2026-12-10): `public.is_full_admin()` is `is_admin()` minus sales
+  managers. Only full admins can change `workers`, `pay_rates`, `bonuses`,
+  `travel_tiers`, `location_pay_rates`, and read or change `time_entries`,
+  `worker_cancellations`, `worker_messages`. The public read policies on
+  workers and pay tables stay (the worker app reads them with the public
+  key), so names and pay rates remain readable to anyone signed in or not.
+  CRM, quotes, prices, events, assignments, venues, settings and logistics
+  keep `is_admin()`.
 
 ## 2-step sign-in
 
