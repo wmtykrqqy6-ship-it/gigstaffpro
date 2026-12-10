@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ymd, startOfWeek, weekOf, monthWeeks, eventsOn, eventStaffing, staffingState, daySummary, cityState } from './calendarHelpers';
+import { ymd, startOfWeek, weekOf, monthWeeks, eventsOn, eventStaffing, staffingState, daySummary, dayStateCounts, cityState } from './calendarHelpers';
 
 const d = (s) => { const [y, m, day] = s.split('-').map(Number); return new Date(y, m - 1, day); };
 
@@ -54,6 +54,12 @@ describe('events and staffing', () => {
 
   it('day summary skips cancelled events and never counts more filled than needed', () => {
     expect(daySummary([GENEVA, SMALL, CANCELLED], ASSIGNMENTS)).toEqual({ events: 2, needed: 14, filled: 3 });
+  });
+
+  it('counts a day\'s events by staffing state for the collapsed month cell', () => {
+    expect(dayStateCounts([GENEVA, SMALL, CANCELLED, { id: 'n', positions: [] }], ASSIGNMENTS))
+      .toEqual({ full: 1, open: 1, none: 1, cancelled: 1 });
+    expect(dayStateCounts([], [])).toEqual({ full: 0, open: 0, none: 0, cancelled: 0 });
   });
 });
 

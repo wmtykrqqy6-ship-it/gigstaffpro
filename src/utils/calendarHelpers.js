@@ -60,6 +60,14 @@ export function daySummary(dayEvents = [], assignments = []) {
   );
 }
 
+// How many of a day's events are in each staffing state, for the compact
+// (collapsed) month cell: { full, open, none, cancelled }.
+export function dayStateCounts(dayEvents = [], assignments = []) {
+  const counts = { full: 0, open: 0, none: 0, cancelled: 0 };
+  dayEvents.forEach(e => { counts[staffingState(e, assignments)] += 1; });
+  return counts;
+}
+
 // "7036 Grand Geneva Way, Lake Geneva, WI 53147" -> "Lake Geneva, WI".
 // Falls back to the venue, then the raw address.
 export function cityState(event) {
