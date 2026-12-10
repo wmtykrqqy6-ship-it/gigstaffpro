@@ -52,7 +52,7 @@ describe('one equipment list migration', () => {
     expect(row('marquee')[1]).toBe('chairs');
   });
 
-  it('keeps the old catalog table', () => {
+  it('copies, and leaves dropping the old table to its own file', () => {
     expect(sql).not.toMatch(/DROP TABLE/i);
     expect(sql).not.toMatch(/DELETE FROM public\.equipment_catalog/i);
   });
