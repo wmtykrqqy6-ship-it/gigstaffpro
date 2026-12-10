@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tokenAssuranceLevel, twoStepRequired } from './verifyAdmin';
+import { tokenAssuranceLevel, twoStepRequired, requireFullAdmin } from './verifyAdmin';
 
 function fakeToken(payload) {
   const b64 = s => Buffer.from(JSON.stringify(s)).toString('base64')
@@ -28,5 +28,19 @@ describe('twoStepRequired', () => {
     expect(twoStepRequired({})).toBe(true);
     expect(twoStepRequired({ ADMIN_2STEP_OFF: 'false' })).toBe(true);
     expect(twoStepRequired({ ADMIN_2STEP_OFF: 'true' })).toBe(false);
+  });
+});
+
+describe('requireFullAdmin', () => {
+  it('lets full admins through', () => {
+    const check = { ok: true, adminRole: 'admin' };
+    expect(requireFullAdmin(check)).toBe(check);
+  });
+  it('refuses sales managers', () => {
+    expect(requireFullAdmin({ ok: true, adminRole: 'sales_manager' })).toEqual({ ok: false, status: 403, error: 'Only full admins can do this' });
+  });
+  it('passes a failed check through unchanged', () => {
+    const failed = { ok: false, status: 401, error: 'x' };
+    expect(requireFullAdmin(failed)).toBe(failed);
   });
 });

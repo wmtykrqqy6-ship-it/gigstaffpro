@@ -18,6 +18,7 @@ export default function Navigation({
   userRole,
   paymentTrackingEnabled,
   features = DEFAULT_FEATURES,
+  staffRole = null,
   currentView,
   onNavigate,
   pendingReportsCount = 0,
@@ -31,7 +32,7 @@ export default function Navigation({
   // userRole ever changes on an already-mounted instance.
   const [showLocationMenu, setShowLocationMenu] = useState(false);
 
-  if (userRole !== 'admin') return null;
+  if (userRole !== 'admin' || !staffRole) return null;
   const activeLocationName = activeLocation === 'all'
     ? 'All Markets'
     : (locations.find(l => l.id === activeLocation)?.name || 'All Markets');
@@ -40,6 +41,7 @@ export default function Navigation({
   const nav = buildAdminNav({
     features,
     paymentTrackingEnabled,
+    staffRole,
     badges: { applications: pendingApplicationsCount, reports: pendingReportsCount },
   });
   const activeGroup = groupForView(nav, currentView);

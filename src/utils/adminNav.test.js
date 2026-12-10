@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildAdminNav, groupForView, ADMIN_NAV_GROUPS } from './adminNav';
+import { buildAdminNav, groupForView, roleCanSeeView, ADMIN_NAV_GROUPS } from './adminNav';
 import { parseEnabledFeatures } from './features';
 
 const ids = (nav) => nav.map(g => g.id);
@@ -39,5 +39,24 @@ describe('buildAdminNav', () => {
     const home = groupForView(nav, 'dashboard');
     expect(home.badge).toBe(5);
     expect(home.views.find(v => v.id === 'applications').badge).toBe(2);
+  });
+});
+
+describe('sales managers', () => {
+  it('see Sales first, then Events and Settings, nothing else', () => {
+    const nav = buildAdminNav({ staffRole: 'sales_manager' });
+    expect(ids(nav)).toEqual(['sales', 'events', 'settings']);
+  });
+
+  it('see Events and Settings only when the CRM is off', () => {
+    const nav = buildAdminNav({ staffRole: 'sales_manager', features: parseEnabledFeatures({ crm: false }) });
+    expect(ids(nav)).toEqual(['events', 'settings']);
+  });
+
+  it('cannot see pay, staff or the dashboard', () => {
+    for (const v of ['dashboard', 'staff', 'payments', 'timeclock', 'logistics', 'applications', 'reports']) {
+      expect(roleCanSeeView(v, 'sales_manager')).toBe(false);
+      expect(roleCanSeeView(v, 'admin')).toBe(true);
+    }
   });
 });

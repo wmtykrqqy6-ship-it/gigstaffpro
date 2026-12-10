@@ -5,7 +5,7 @@
 // entirely out of scope for this endpoint.
 
 import { createClient } from '@supabase/supabase-js';
-import { verifyAdminRequest } from './_lib/verifyAdmin.js';
+import { verifyAdminRequest, requireFullAdmin } from './_lib/verifyAdmin.js';
 import { normalizeUsPhoneToE164, deriveSyntheticEmail } from './_lib/workerAuth.js';
 
 export default async function handler(req, res) {
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const adminCheck = await verifyAdminRequest(req);
+  const adminCheck = requireFullAdmin(await verifyAdminRequest(req));
   if (!adminCheck.ok) {
     return res.status(adminCheck.status).json({ error: adminCheck.error });
   }

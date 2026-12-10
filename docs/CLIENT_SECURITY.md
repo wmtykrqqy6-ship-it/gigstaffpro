@@ -6,9 +6,9 @@ data goes in"), decided with Dylan 2026-11-21.
 
 ## Who can see client data
 
-- **Admins and sales managers only.** Sales managers have full admin access
-  (decided 2026-11-21: "sales managers see everything"). Each person gets
-  their own login so the access log names them.
+- **Admins and sales managers only.** Both see every client (decided
+  2026-11-21: "sales managers see everything"). Each person gets their own
+  login so the access log names them.
 - Workers never see client details. Client name and contact live in
   `event_client_details` (admin-only), not on the public `events` row
   (migration `20261121120000_make_client_details_admin_only.sql`).
@@ -18,8 +18,17 @@ data goes in"), decided with Dylan 2026-11-21.
 - Server-only (no browser access): `admin_email_signatures` (reps' names and
   signatures for Messages replies).
 - The role is stored on `admin_users.role`: `admin` or `sales_manager`.
-  `public.my_staff_role()` returns the signed-in person's role. Today the
-  two roles have the same access; the role is a label in the log.
+  `public.my_staff_role()` returns the signed-in person's role.
+- **What each role sees in the app** (Dylan, 2026-12-10): full admins see
+  everything. Sales managers see Sales (Leads, Clients, Messages), Events
+  (Events, Schedule) and Settings > Sales & Billing > Prices and Email.
+  The menu comes from `src/utils/adminNav.js` and `src/utils/settingsTabs.js`.
+- **Server checks:** `requireFullAdmin()` in `api/_lib/verifyAdmin.js` refuses
+  sales managers on worker PIN routes (`admin-set-worker-pin`,
+  `admin-worker-migration-status`) and QuickBooks actions.
+- **Not enforced in the database yet:** RLS (`is_admin()`) still treats both
+  roles the same, so a sales manager who knows how could read pay or worker
+  tables directly. Closing that needs a migration that splits `is_admin()`.
 
 ## 2-step sign-in
 

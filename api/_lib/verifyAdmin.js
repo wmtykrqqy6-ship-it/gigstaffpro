@@ -26,6 +26,17 @@ export function twoStepRequired(env = process.env) {
   return env.ADMIN_2STEP_OFF !== 'true';
 }
 
+// Sales managers (admin_users.role = 'sales_manager') use Sales and Events
+// only (docs/CLIENT_SECURITY.md). Routes for worker logins and QuickBooks
+// call this after verifyAdminRequest to refuse them.
+export function requireFullAdmin(adminCheck) {
+  if (!adminCheck?.ok) return adminCheck;
+  if (adminCheck.adminRole === 'sales_manager') {
+    return { ok: false, status: 403, error: 'Only full admins can do this' };
+  }
+  return adminCheck;
+}
+
 export async function verifyAdminRequest(req) {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -68,7 +79,7 @@ export async function verifyAdminRequest(req) {
 
   const { data: adminRow, error: adminError } = await supabaseAdmin
     .from('admin_users')
-    .select('id, username') // explicit safe columns only — never password_hash, never *
+    .select('id, username, role') // explicit safe columns only — never password_hash, never *
     .eq('id', link.admin_user_id)
     .single();
 
@@ -81,5 +92,6 @@ export async function verifyAdminRequest(req) {
     authUserId: userData.user.id,
     adminUserId: adminRow.id,
     adminUsername: adminRow.username,
+    adminRole: adminRow.role || 'admin',
   };
 }
