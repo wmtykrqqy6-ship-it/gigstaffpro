@@ -9,6 +9,7 @@
 import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
 import { getOfficePhoneRest } from './_lib/workerCancellations.js';
+import { getEnabledFeaturesRest } from './_lib/features.js';
 import { sendRouteReminders } from './_lib/routeReminders.js';
 import { sendLeadFollowups } from './_lib/leadFollowups.js';
 import { sendBookedLeadEmails } from './_lib/bookedLeadEmails.js';
@@ -168,8 +169,13 @@ function buildReminderEmail({ worker, event, assignment, hoursUntil, officePhone
 // (see api/_lib/routeReminders.js). Isolated so a failure there can never
 // affect the shift reminders' own response.
 async function withRouteReminders(body) {
+  // Settings > Features: skip the emails of a switched-off feature (docs/FEATURES.md).
+  const features = await getEnabledFeaturesRest(SUPABASE_URL, sbHeaders());
+  const crmOff = { message: 'Sales (CRM) is turned off in Settings > Features' };
   try {
-    body.routes = await sendRouteReminders({ pushImpl: pushToWorkers });
+    body.routes = features.logistics
+      ? await sendRouteReminders({ pushImpl: pushToWorkers })
+      : { message: 'Logistics is turned off in Settings > Features' };
   } catch (err) {
     body.routes = { error: err.message };
   }
@@ -177,7 +183,7 @@ async function withRouteReminders(body) {
   // only between 9 AM and 6 PM business time so clients don't get them at night.
   try {
     const bn = businessNow();
-    body.leadFollowups = bn.hour >= 9 && bn.hour < 18
+    body.leadFollowups = !features.crm ? crmOff : bn.hour >= 9 && bn.hour < 18
       ? await sendLeadFollowups({ today: bn.date })
       : { message: 'Lead follow-ups only go out 9 AM to 6 PM' };
   } catch (err) {
@@ -187,7 +193,7 @@ async function withRouteReminders(body) {
   // (api/_lib/bookedLeadEmails.js), same hours.
   try {
     const bn = businessNow();
-    body.clientEmails = bn.hour >= 9 && bn.hour < 18
+    body.clientEmails = !features.crm ? crmOff : bn.hour >= 9 && bn.hour < 18
       ? await sendBookedLeadEmails({ today: bn.date })
       : { message: 'Client emails only go out 9 AM to 6 PM' };
   } catch (err) {
@@ -197,7 +203,7 @@ async function withRouteReminders(body) {
   // (api/_lib/paymentReminders.js), same hours.
   try {
     const bn = businessNow();
-    body.paymentEmails = bn.hour >= 9 && bn.hour < 18
+    body.paymentEmails = !features.crm ? crmOff : bn.hour >= 9 && bn.hour < 18
       ? await sendPaymentReminders({ today: bn.date })
       : { message: 'Payment emails only go out 9 AM to 6 PM' };
   } catch (err) {

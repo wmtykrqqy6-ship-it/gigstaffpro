@@ -3,23 +3,21 @@ import {
   Home,
   Users,
   Calendar,
-  Clock,
-  FileText,
-  DollarSign,
   Settings,
-  ClipboardList,
   MapPin,
   ChevronDown,
   Truck,
-  Briefcase,
-  Inbox,
-  Mail,
-  Timer
+  Briefcase
 } from 'lucide-react';
+import { buildAdminNav, groupForView } from '../utils/adminNav';
+import { DEFAULT_FEATURES } from '../utils/features';
+
+const GROUP_ICONS = { home: Home, events: Calendar, sales: Briefcase, crew: Users, logistics: Truck, settings: Settings };
 
 export default function Navigation({
   userRole,
   paymentTrackingEnabled,
+  features = DEFAULT_FEATURES,
   currentView,
   onNavigate,
   pendingReportsCount = 0,
@@ -38,48 +36,44 @@ export default function Navigation({
     ? 'All Markets'
     : (locations.find(l => l.id === activeLocation)?.name || 'All Markets');
 
-  const navItems = [
-    // Ordered by how often / how urgently they're used (Dylan, 2026-09-30):
-    // daily work, then action items, then pre-event, roster, after-event,
-    // and setup.
-    { id: 'dashboard', label: 'Dashboard', icon: Home },
-    { id: 'events', label: 'Events', icon: Calendar },
-    { id: 'clients', label: 'Clients', icon: Briefcase },
-    { id: 'leads', label: 'Leads', icon: Inbox },
-    { id: 'messages', label: 'Messages', icon: Mail },
-    { id: 'schedule', label: 'Schedule', icon: Clock },
-    { id: 'applications', label: 'Applications', icon: FileText, badge: pendingApplicationsCount },
-    { id: 'logistics', label: 'Logistics', icon: Truck },
-    { id: 'timeclock', label: 'Time Clock', icon: Timer },
-    { id: 'staff', label: 'Staff', icon: Users },
-    ...(paymentTrackingEnabled ? [{ id: 'payments', label: 'Payments', icon: DollarSign }] : []),
-    { id: 'reports', label: 'Reports', icon: ClipboardList, badge: pendingReportsCount },
-    { id: 'settings', label: 'Settings', icon: Settings }
-  ];
+  // 6 groups, each with sub-tabs (src/utils/adminNav.js).
+  const nav = buildAdminNav({
+    features,
+    paymentTrackingEnabled,
+    badges: { applications: pendingApplicationsCount, reports: pendingReportsCount },
+  });
+  const activeGroup = groupForView(nav, currentView);
+
+  const badgePill = (badge) => Number(badge) > 0 && (
+    <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 font-bold">
+      {badge}
+    </span>
+  );
 
   return (
     <div className="bg-white border-b shadow-sm">
       <div className="w-full px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center">
         <div className="flex space-x-8 overflow-x-auto">
-          {navItems.map(({ id, label, icon: Icon, badge }) => (
-            <button
-              key={id}
-              onClick={() => onNavigate(id)}
-              className={`flex items-center space-x-2 py-4 px-2 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
-                currentView === id
-                  ? 'border-red-900 text-red-900'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              <Icon size={18} />
-              <span>{label}</span>
-              {Number(badge) > 0 && (
-                <span className="bg-red-500 text-white text-xs rounded-full px-2 py-0.5 font-bold">
-                  {badge}
-                </span>
-              )}
-            </button>
-          ))}
+          {nav.map(group => {
+            const Icon = GROUP_ICONS[group.id] || Home;
+            const isActive = activeGroup?.id === group.id;
+            return (
+              <button
+                key={group.id}
+                onClick={() => onNavigate(group.views[0].id)}
+                className={`flex items-center space-x-2 py-4 px-2 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'border-red-900 text-red-900'
+                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                }`}
+              >
+                <Icon size={18} />
+                <span>{group.label}</span>
+                {badgePill(group.badge)}
+              </button>
+            );
+          })}
         </div>
 
           {/* Market Switcher - only when 2+ locations */}
@@ -129,7 +123,29 @@ export default function Navigation({
               )}
             </div>
           )}
+        </div>
       </div>
+      {/* Sub-tabs for the group you're in (only when it has 2+ pages) */}
+      {activeGroup && activeGroup.views.length > 1 && (
+        <div className="w-full px-4 sm:px-6 lg:px-8 border-t bg-gray-50">
+          <div className="flex space-x-2 overflow-x-auto py-2">
+            {activeGroup.views.map(v => (
+              <button
+                key={v.id}
+                onClick={() => onNavigate(v.id)}
+                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
+                  currentView === v.id
+                    ? 'bg-red-900 text-white font-medium'
+                    : 'text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <span>{v.label}</span>
+                {badgePill(v.badge)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

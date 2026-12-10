@@ -61,6 +61,7 @@ import { useToast } from './components/ui/Toast';
 import { loadEventClientDetails, mergeClientDetails } from './utils/eventClientDetails';
 import AdminTwoStep from './components/AdminTwoStep';
 import { sessionHasTwoStep } from './utils/adminTwoStep';
+import { DEFAULT_FEATURES, FEATURES_SETTING_KEY, parseEnabledFeatures, isViewEnabled } from './utils/features';
 
 const GigStaffPro = () => {
   const confirm = useConfirm();
@@ -104,6 +105,8 @@ const GigStaffPro = () => {
   const [assignmentPaymentData, setAssignmentPaymentData] = useState(null);
   const [eventPaymentSettings, setEventPaymentSettings] = useState({});
   const [paymentTrackingEnabled, setPaymentTrackingEnabled] = useState(true);
+  // Settings > Features switches (src/utils/features.js); everything on until loaded.
+  const [features, setFeatures] = useState(DEFAULT_FEATURES);
   const [savingWorker, setSavingWorker] = useState(false);
   const [savingEvent, setSavingEvent] = useState(false);
   const [deletingAssignment, setDeletingAssignment] = useState(false);
@@ -149,6 +152,7 @@ const GigStaffPro = () => {
     loadAssignments();
     loadPaymentConfig();
     loadPaymentTrackingSetting();
+    loadFeatures();
     loadRankAccessDays();
     loadHostLabelFromServer();
     loadBusinessNameFromServer();
@@ -677,6 +681,30 @@ const handleSaveWorker = async (formData) => {
     } catch (error) {
     }
   };
+
+  const loadFeatures = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('settings')
+        .select('setting_value')
+        .eq('setting_key', FEATURES_SETTING_KEY)
+        .maybeSingle();
+      if (!error) setFeatures(parseEnabledFeatures(data?.setting_value));
+    } catch (error) {
+      // Keep everything on if the setting can't be read.
+    }
+  };
+
+  // A page or worker tab whose feature was switched off falls back to the dashboard.
+  useEffect(() => {
+    if (!isViewEnabled(currentView, features)) {
+      sessionStorage.setItem('currentView', 'dashboard');
+      setCurrentView('dashboard');
+    }
+    if (!features.logistics && (workerTab === 'logistics' || workerTab === 'warehouse')) {
+      setWorkerTab('dashboard');
+    }
+  }, [features, currentView, workerTab]);
 
   const loadRankAccessDays = async () => {
     try {
@@ -1347,6 +1375,7 @@ setAppPositions(storedPositions);
           positions={positions}
           timeFormat={timeFormat}
           paymentTrackingEnabled={paymentTrackingEnabled}
+          features={features}
           rankAccessDays={rankAccessDays}
           eventPaymentSettings={eventPaymentSettings}
           payRates={payRates}
@@ -1529,6 +1558,7 @@ setAppPositions(storedPositions);
           positions={positions}
           onUpdatePositions={setPositions}
           onPayRatesChanged={loadPaymentConfig}
+          onFeaturesChanged={setFeatures}
         />
       );
     }
@@ -1783,8 +1813,8 @@ setAppPositions(storedPositions);
   onGoDashboard={() => navigate('dashboard')}
   currentTab={workerTab}
   onTabChange={goWorkerTab}
-  showLogisticsTab={userRole === 'worker' && hasLogisticsRole(loggedInWorker, positions)}
-  showWarehouseTab={userRole === 'worker' && isWarehouseWorker(loggedInWorker, positions)}
+  showLogisticsTab={userRole === 'worker' && features.logistics && hasLogisticsRole(loggedInWorker, positions)}
+  showWarehouseTab={userRole === 'worker' && features.logistics && isWarehouseWorker(loggedInWorker, positions)}
   locations={locations}
   activeLocation={activeLocation}
   onSetActiveLocation={handleSetActiveLocation}
@@ -1792,6 +1822,7 @@ setAppPositions(storedPositions);
   <Navigation
   userRole={userRole}
   paymentTrackingEnabled={paymentTrackingEnabled}
+  features={features}
   currentView={currentView}
   onNavigate={(id) => navigate(id)}
   pendingReportsCount={pendingReportsCount}

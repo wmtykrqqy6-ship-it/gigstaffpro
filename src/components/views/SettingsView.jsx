@@ -8,6 +8,7 @@ import AddressAutocomplete from '../AddressAutocomplete';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import MinimumHoursCard from '../settings/MinimumHoursCard';
+import FeaturesCard from '../settings/FeaturesCard';
 import OfficePhoneCard from '../settings/OfficePhoneCard';
 import ClientAccessLogCard from '../settings/ClientAccessLogCard';
 import EmailSettingsTab from '../settings/EmailSettingsTab';
@@ -235,7 +236,8 @@ function LocationRateRow({ position, existing, onSave, onClear }) {
 export default function SettingsView({
   positions,
   onUpdatePositions,
-  onPayRatesChanged
+  onPayRatesChanged,
+  onFeaturesChanged
 }) {
   const confirm = useConfirm();
   const notify = useToast();
@@ -976,6 +978,7 @@ export default function SettingsView({
           { id: 'positions', label: '🎰 Positions' },
           { id: 'payrates', label: '💰 Pay Rates' },
           { id: 'general', label: '⚙️ System' },
+          { id: 'features', label: '🧩 Features' },
           { id: 'prices', label: '🏷️ Prices' },
           { id: 'email', label: '✉️ Email' },
           { id: 'accesslog', label: '🔒 Access log' },
@@ -1692,6 +1695,7 @@ export default function SettingsView({
       {/* ── POSITIONS TAB ── */}
 
       {/* ── PAY RATES TAB ── */}
+      {activeTab === 'features' && <FeaturesCard onChanged={onFeaturesChanged} />}
       {activeTab === 'prices' && <PricesSettingsTab />}
       {activeTab === 'email' && <EmailSettingsTab />}
       {activeTab === 'accesslog' && <ClientAccessLogCard />}
