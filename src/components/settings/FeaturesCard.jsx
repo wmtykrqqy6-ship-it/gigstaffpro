@@ -62,7 +62,7 @@ export default function FeaturesCard({ onChanged }) {
         ))}
       </div>
       <p className="text-xs text-gray-500 mt-3">
-        Payments has its own switch under System (Payment Tracking), and QuickBooks syncing has its own under Prices.
+        Payments has its own switch under System (Payment Tracking), and QuickBooks syncing has its own under Sales &amp; Billing &gt; QuickBooks.
       </p>
     </div>
   );

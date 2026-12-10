@@ -8,6 +8,8 @@ import AddressAutocomplete from '../AddressAutocomplete';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import MinimumHoursCard from '../settings/MinimumHoursCard';
+import QuickBooksCard from '../settings/QuickBooksCard';
+import { settingsTopicsFor, pickSettingsTab, topicForTab } from '../../utils/settingsTabs';
 import FeaturesCard from '../settings/FeaturesCard';
 import OfficePhoneCard from '../settings/OfficePhoneCard';
 import ClientAccessLogCard from '../settings/ClientAccessLogCard';
@@ -237,7 +239,8 @@ export default function SettingsView({
   positions,
   onUpdatePositions,
   onPayRatesChanged,
-  onFeaturesChanged
+  onFeaturesChanged,
+  staffRole = 'admin'
 }) {
   const confirm = useConfirm();
   const notify = useToast();
@@ -245,7 +248,7 @@ export default function SettingsView({
   const [activeTab, setActiveTab] = useState(() => {
     const t = sessionStorage.getItem('settingsTab');
     sessionStorage.removeItem('settingsTab');
-    return t || 'venues';
+    return pickSettingsTab(t, staffRole);
   });
   const [hostLabelValue, setHostLabelValue] = useState(getHostLabel());
   const [businessNameValue, setBusinessNameValue] = useState(() => {
@@ -967,35 +970,50 @@ export default function SettingsView({
     <div className="space-y-6">
       <div>
         <h2 className="text-3xl font-bold text-gray-900">Settings</h2>
-        <p className="text-sm text-gray-600 mt-1">Manage locations, positions, and system settings</p>
+        <p className="text-sm text-gray-600 mt-1">Company, pay, places, and sales &amp; billing settings</p>
       </div>
 
-      {/* Tab Bar */}
-      <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg w-full overflow-x-auto">
-        {[
-          { id: 'venues', label: '🏛️ Venues' },
-          { id: 'locations', label: '📍 Locations' },
-          { id: 'positions', label: '🎰 Positions' },
-          { id: 'payrates', label: '💰 Pay Rates' },
-          { id: 'general', label: '⚙️ System' },
-          { id: 'features', label: '🧩 Features' },
-          { id: 'prices', label: '🏷️ Prices' },
-          { id: 'email', label: '✉️ Email' },
-          { id: 'accesslog', label: '🔒 Access log' },
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
-              activeTab === tab.id
-                ? 'bg-white shadow text-gray-900'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {/* Tab Bar: topics, then that topic's tabs (src/utils/settingsTabs.js) */}
+      {(() => {
+        const topics = settingsTopicsFor(staffRole);
+        const activeTopic = topicForTab(activeTab, staffRole) || topics[0];
+        return (
+          <div className="space-y-2">
+            {topics.length > 1 && (
+              <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg w-full overflow-x-auto">
+                {topics.map(topic => (
+                  <button
+                    key={topic.id}
+                    onClick={() => setActiveTab(topic.tabs[0].id)}
+                    className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                      activeTopic.id === topic.id
+                        ? 'bg-white shadow text-gray-900'
+                        : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    {topic.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex space-x-2 overflow-x-auto">
+              {activeTopic.tabs.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap transition-colors ${
+                    activeTab === tab.id
+                      ? 'bg-red-900 text-white font-medium'
+                      : 'text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── VENUES TAB ── */}
       {activeTab === 'venues' && (
@@ -1697,6 +1715,7 @@ export default function SettingsView({
       {/* ── PAY RATES TAB ── */}
       {activeTab === 'features' && <FeaturesCard onChanged={onFeaturesChanged} />}
       {activeTab === 'prices' && <PricesSettingsTab positions={positions} />}
+      {activeTab === 'quickbooks' && <QuickBooksCard />}
       {activeTab === 'email' && <EmailSettingsTab />}
       {activeTab === 'accesslog' && <ClientAccessLogCard />}
 

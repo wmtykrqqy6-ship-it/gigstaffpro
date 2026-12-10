@@ -141,7 +141,7 @@ e-signing are in `docs/QUOTES.md`.
   test companies). Done 2026-12-02: Intuit app "GigStaffPro" (private app,
   workspace "Vegas on Wheels"), production questionnaire submitted, keys in
   Vercel (Production).
-- Settings > Prices > **QuickBooks**: Connect opens Intuit's own sign-in
+- Settings > Sales & Billing > **QuickBooks**: Connect opens Intuit's own sign-in
   page; the callback (`/api/qbo-callback`, rewritten to
   `api/send-email.js?route=qbo-callback`; the Vercel plan is at its function
   limit) checks a signed 15-minute state, swaps the code for tokens and
@@ -160,7 +160,7 @@ payouts arrive in the bank feed and match as a **transfer** from its holding
 account.
 
 - `api/_lib/qboSync.js`, run every hour by the shift-reminder cron and by
-  **Sync now** in Settings > Prices > QuickBooks (shown once connected).
+  **Sync now** in Settings > Sales & Billing > QuickBooks (shown once connected).
   Settings row `qbo_settings`: automatic sync on/off, the start date (only
   quotes signed on or after it are sent; older and Goodshuffle bookings stay
   as they are), and which items and accounts to use (guessed from the

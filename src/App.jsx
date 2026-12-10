@@ -62,6 +62,7 @@ import { loadEventClientDetails, mergeClientDetails } from './utils/eventClientD
 import AdminTwoStep from './components/AdminTwoStep';
 import { sessionHasTwoStep } from './utils/adminTwoStep';
 import { DEFAULT_FEATURES, FEATURES_SETTING_KEY, parseEnabledFeatures, isViewEnabled } from './utils/features';
+import { buildAdminNav, groupForView } from './utils/adminNav';
 
 const GigStaffPro = () => {
   const confirm = useConfirm();
@@ -107,6 +108,9 @@ const GigStaffPro = () => {
   const [paymentTrackingEnabled, setPaymentTrackingEnabled] = useState(true);
   // Settings > Features switches (src/utils/features.js); everything on until loaded.
   const [features, setFeatures] = useState(DEFAULT_FEATURES);
+  // 'admin' or 'sales_manager' (admin_users.role); null until loaded.
+  // Sales managers see Sales, Events and part of Settings (src/utils/adminNav.js).
+  const [staffRole, setStaffRole] = useState(null);
   const [savingWorker, setSavingWorker] = useState(false);
   const [savingEvent, setSavingEvent] = useState(false);
   const [deletingAssignment, setDeletingAssignment] = useState(false);
@@ -153,6 +157,7 @@ const GigStaffPro = () => {
     loadPaymentConfig();
     loadPaymentTrackingSetting();
     loadFeatures();
+    if (userRole === 'admin') loadStaffRole();
     loadRankAccessDays();
     loadHostLabelFromServer();
     loadBusinessNameFromServer();
@@ -695,16 +700,35 @@ const handleSaveWorker = async (formData) => {
     }
   };
 
-  // A page or worker tab whose feature was switched off falls back to the dashboard.
+  const loadStaffRole = async () => {
+    try {
+      const { data, error } = await supabase.rpc('my_staff_role');
+      // The server routes check the role themselves, so a failed read only
+      // affects which menu shows.
+      setStaffRole(!error && data === 'sales_manager' ? 'sales_manager' : 'admin');
+    } catch (error) {
+      setStaffRole('admin');
+    }
+  };
+
+  // A page this person can't use (feature switched off, or not for their
+  // role) falls back to the first page of their menu.
   useEffect(() => {
-    if (!isViewEnabled(currentView, features)) {
+    if (userRole === 'admin' && staffRole) {
+      const nav = buildAdminNav({ features, paymentTrackingEnabled, staffRole });
+      if (!groupForView(nav, currentView) && nav[0]) {
+        const first = nav[0].views[0].id;
+        sessionStorage.setItem('currentView', first);
+        setCurrentView(first);
+      }
+    } else if (!isViewEnabled(currentView, features)) {
       sessionStorage.setItem('currentView', 'dashboard');
       setCurrentView('dashboard');
     }
     if (!features.logistics && (workerTab === 'logistics' || workerTab === 'warehouse')) {
       setWorkerTab('dashboard');
     }
-  }, [features, currentView, workerTab]);
+  }, [features, currentView, workerTab, userRole, staffRole, paymentTrackingEnabled]);
 
   const loadRankAccessDays = async () => {
     try {
@@ -1394,7 +1418,10 @@ setAppPositions(storedPositions);
       );
     }
     
-    // Admin views
+    // Admin views (wait for the role so a sales manager never sees a full-admin page)
+    if (!staffRole) {
+      return <div className="text-center text-gray-500 py-12">Loading…</div>;
+    }
     if (currentView === 'dashboard') {
       return (
         <div className="space-y-6">
@@ -1559,6 +1586,7 @@ setAppPositions(storedPositions);
           onUpdatePositions={setPositions}
           onPayRatesChanged={loadPaymentConfig}
           onFeaturesChanged={setFeatures}
+          staffRole={staffRole}
         />
       );
     }
@@ -1592,6 +1620,7 @@ setAppPositions(storedPositions);
       // fails — do not surface a technical error to the user.
     } finally {
       setUserRole(null);
+      setStaffRole(null);
       setIsAuthenticated(false);
       setLoggedInWorker(null);
       setWorkerAuthMode(null);
@@ -1625,6 +1654,7 @@ setAppPositions(storedPositions);
       // Best-effort sign-out. Local cleanup must still run.
     } finally {
       setUserRole(null);
+      setStaffRole(null);
       setIsAuthenticated(false);
       setLoggedInWorker(null);
       setWorkerAuthMode(null);
@@ -1716,6 +1746,7 @@ setAppPositions(storedPositions);
           // Ignore — state is cleared unconditionally below regardless.
         } finally {
           setUserRole(null);
+          setStaffRole(null);
           setIsAuthenticated(false);
           setLoggedInWorker(null);
           setWorkerAuthMode(null);
@@ -1823,6 +1854,7 @@ setAppPositions(storedPositions);
   userRole={userRole}
   paymentTrackingEnabled={paymentTrackingEnabled}
   features={features}
+  staffRole={staffRole}
   currentView={currentView}
   onNavigate={(id) => navigate(id)}
   pendingReportsCount={pendingReportsCount}

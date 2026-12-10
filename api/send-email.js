@@ -3,7 +3,7 @@
 // Admin-only: every call must carry a valid Supabase Auth admin bearer token.
 
 import { createClient } from '@supabase/supabase-js';
-import { verifyAdminRequest } from './_lib/verifyAdmin.js';
+import { verifyAdminRequest, requireFullAdmin } from './_lib/verifyAdmin.js';
 import { handleSignatureAction } from './_lib/emailSignatures.js';
 import { htmlToPlainText } from './_lib/emailShell.js';
 import { handleAdminPush } from './_lib/push.js';
@@ -133,6 +133,8 @@ export default async function handler(req, res) {
 
   // QuickBooks: items/accounts to pick from, and "Sync now" (api/_lib/qboSync.js).
   if (req.body && typeof req.body === 'object' && ['qbo-options', 'qbo-sync'].includes(req.body.action)) {
+    const full = requireFullAdmin(adminCheck);
+    if (!full.ok) return res.status(full.status).json({ ok: false, error: full.error });
     try {
       const call = supabaseRest(supabaseUrl, serviceRoleKey);
       const result = req.body.action === 'qbo-options' ? await qboOptions({ call }) : await syncQuickBooks({ call, force: true });
@@ -145,6 +147,8 @@ export default async function handler(req, res) {
 
   // QuickBooks connection status / connect / disconnect (api/_lib/quickbooks.js).
   if (req.body && typeof req.body === 'object' && ['qbo-status', 'qbo-connect', 'qbo-disconnect'].includes(req.body.action)) {
+    const full = requireFullAdmin(adminCheck);
+    if (!full.ok) return res.status(full.status).json({ ok: false, error: full.error });
     try {
       const result = await handleQboAction(req.body, { call: supabaseRest(supabaseUrl, serviceRoleKey), adminUserId: adminCheck.adminUserId });
       return res.status(result.status).json(result.body);
