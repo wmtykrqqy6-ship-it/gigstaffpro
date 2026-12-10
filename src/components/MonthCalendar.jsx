@@ -17,9 +17,11 @@ import {
 //
 // Month View starts collapsed (Dylan 2026-12-10): busy Fridays with 6-8 event
 // cards stretched their week rows very tall, so each day shows only a summary
-// (event count, staffing pills, a shifts-filled bar) and clicking the day
-// opens that day's full list. "Show all events" brings the cards back; the
-// choice is remembered in this browser. 7-Day View always shows full cards.
+// (event count, staffing pills, a shifts-filled bar). Clicking a day expands
+// it in place to its full event cards with staffing dots (no separate screen,
+// per Dylan); clicking its header collapses it again. "Show all events"
+// expands every day and is remembered in this browser. 7-Day View always
+// shows full cards.
 const CARD_STYLES = {
   full: 'bg-green-50 border-green-200 border-l-green-600',
   open: 'bg-yellow-50 border-yellow-200 border-l-yellow-500',
@@ -49,9 +51,16 @@ export default function MonthCalendar({
   const [expanded, setExpanded] = useState(() => {
     try { return localStorage.getItem(EXPANDED_KEY) === '1'; } catch { return false; }
   });
+  const [openDays, setOpenDays] = useState(() => new Set()); // days expanded in place
+  const toggleDay = (key) => setOpenDays(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
   const toggleExpanded = () => {
     const next = !expanded;
     setExpanded(next);
+    setOpenDays(new Set());
     try { localStorage.setItem(EXPANDED_KEY, next ? '1' : '0'); } catch { /* private mode */ }
   };
   const collapsed = range === 'month' && !expanded;
@@ -137,14 +146,15 @@ export default function MonthCalendar({
                 const muted = !inViewMonth(day);
                 const openDay = () => { onViewDateChange(day); if (dayEvents.length) onDayClick?.(day, dayEvents); };
 
-                if (collapsed) {
+                const dayOpenInPlace = collapsed && openDays.has(key);
+                if (collapsed && !dayOpenInPlace) {
                   const counts = dayStateCounts(dayEvents, assignments);
                   const pct = summary.needed ? Math.round((Math.min(summary.filled, summary.needed) / summary.needed) * 100) : 0;
                   return (
                     <button
                       key={key}
-                      onClick={openDay}
-                      title={dayEvents.length ? 'Open this day' : undefined}
+                      onClick={() => { if (dayEvents.length) toggleDay(key); }}
+                      title={dayEvents.length ? 'Show this day\'s events' : undefined}
                       className={`group border-r last:border-r-0 min-h-[6.5rem] text-left px-3 py-2 flex flex-col gap-1.5 ${
                         isToday ? 'border-t-4 border-t-red-900 pt-1 bg-red-50/60' : muted ? 'bg-gray-50' : ''
                       } ${dayEvents.length ? 'hover:bg-gray-50 cursor-pointer' : 'cursor-default'}`}
@@ -175,7 +185,7 @@ export default function MonthCalendar({
                               <div className="text-[11px] text-gray-500 mt-0.5">{summary.filled}/{summary.needed} shifts filled</div>
                             </div>
                           )}
-                          <div className="text-[11px] font-medium text-red-900 opacity-0 group-hover:opacity-100 mt-auto">View day →</div>
+                          <div className="text-[11px] font-medium text-red-900 opacity-0 group-hover:opacity-100 mt-auto">Show events ▾</div>
                         </>
                       )}
                     </button>
@@ -190,7 +200,8 @@ export default function MonthCalendar({
                     }`}
                   >
                     <button
-                      onClick={openDay}
+                      onClick={dayOpenInPlace ? () => toggleDay(key) : openDay}
+                      title={dayOpenInPlace ? 'Collapse this day' : undefined}
                       className={`text-left px-3 pt-2 pb-2 border-b ${isToday ? 'border-t-4 border-t-red-900 pt-1' : ''} hover:bg-gray-50`}
                     >
                       <div className={`text-sm font-semibold ${isToday ? 'text-red-900' : muted ? 'text-gray-400' : 'text-gray-800'}`}>
@@ -198,6 +209,7 @@ export default function MonthCalendar({
                         <span className="font-normal">{day.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })}</span>
                       </div>
                       <div className={`text-[11px] ${isToday ? 'text-red-800' : 'text-gray-500'}`}>
+                        {dayOpenInPlace && <span className="float-right font-medium text-red-900">Collapse ▴</span>}
                         {summary.events
                           ? `${summary.events} event${summary.events === 1 ? '' : 's'}`
                           : dayEvents.length ? `${dayEvents.length} cancelled` : 'No events'} | {summary.filled}/{summary.needed} shifts
@@ -257,7 +269,7 @@ export default function MonthCalendar({
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 sm:px-6 py-3 border-t text-xs text-gray-600">
-        {collapsed && <span className="text-gray-500">Click a day to see its events.</span>}
+        {collapsed && <span className="text-gray-500">Click a day to show its events; click its date to collapse it.</span>}
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-50 border border-green-200 border-l-4 border-l-green-600" /> Fully staffed</span>
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-yellow-50 border border-yellow-200 border-l-4 border-l-yellow-500" /> Needs staff</span>
         <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 rounded-full bg-green-600" /> Filled shift</span>
