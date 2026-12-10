@@ -60,7 +60,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.worker_cancellations TO aut
 GRANT ALL ON TABLE public.worker_cancellations TO service_role;
 
 INSERT INTO public.settings (setting_key, setting_value)
-SELECT 'office_phone', '(262) 549-3559'
+SELECT 'office_phone', to_jsonb('(262) 549-3559'::text)  -- setting_value is jsonb
 WHERE NOT EXISTS (SELECT 1 FROM public.settings WHERE setting_key = 'office_phone');
 
 COMMIT;
