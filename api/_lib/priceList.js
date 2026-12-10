@@ -10,8 +10,33 @@ export const PRICE_CATEGORIES = [
   { id: 'fee', label: 'Delivery and fees' },
   { id: 'addon', label: 'Add-ons' },
   { id: 'event', label: 'Events' },
-  { id: 'discount', label: 'Discounts' }
+  { id: 'discount', label: 'Discounts' },
+  // Equipment that goes out with tables but is never sold on its own (chip
+  // trays, decks of cards). Kept here for truck loading; never on quotes.
+  { id: 'gear', label: 'Equipment (not sold)', quotable: false }
 ];
+
+// Categories a quote can add items from.
+export const QUOTE_CATEGORIES = PRICE_CATEGORIES.filter(c => c.quotable !== false);
+
+// Truck space (Logistics capacity check), as in src/utils/logistics/capacity.js.
+const SIZE_CLASS_IDS = new Set(['craps', 'roulette', 'poker', 'blackjack', 'chairs', 'archway', 'decor', 'accessory', 'package', 'ignore']);
+
+// "Name A, Name B" or one per line -> unique trimmed names, minus the item's own name.
+export function parseGoodshuffleNames(value, ownName = '') {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[\n,]+/);
+  const own = String(ownName || '').trim().toLowerCase();
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const name = String(raw || '').trim().slice(0, 120);
+    const k = name.toLowerCase();
+    if (!name || k === own || seen.has(k)) continue;
+    seen.add(k);
+    out.push(name);
+  }
+  return out.slice(0, 50);
+}
 
 export const PRICE_UNITS = [
   { id: 'each', label: 'each' },
@@ -93,12 +118,22 @@ export function validatePriceItem(input, { takenKeys = [] } = {}) {
   const key = KEY_REGEX.test(String(input?.key || '')) ? input.key : makeItemKey(name, takenKeys);
   // Table stock pool (availability): only sent once that column exists,
   // i.e. when the item came with one (null included).
-  const pool = input && Object.prototype.hasOwnProperty.call(input, 'stock_pool')
+  const has = (field) => !!input && Object.prototype.hasOwnProperty.call(input, field);
+  const pool = has('stock_pool')
     ? { stock_pool: KEY_REGEX.test(String(input.stock_pool || '')) ? input.stock_pool : null }
     : {};
+  // Truck space, dealer position and Goodshuffle names (one equipment list,
+  // 2026-12-10): only sent once those columns exist, i.e. when the item came
+  // with them.
+  const logistics = {
+    ...(has('size_class') ? { size_class: SIZE_CLASS_IDS.has(input.size_class) ? input.size_class : null } : {}),
+    ...(has('position_key') ? { position_key: category === 'table' && input.position_key ? String(input.position_key).slice(0, 60) : null } : {}),
+    ...(has('goodshuffle_names') ? { goodshuffle_names: parseGoodshuffleNames(input.goodshuffle_names, name) } : {})
+  };
   return {
     item: {
       ...pool,
+      ...logistics,
       key,
       category,
       name,

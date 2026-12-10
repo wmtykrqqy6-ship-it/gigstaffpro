@@ -1,7 +1,7 @@
 // Supabase reads/writes for the Logistics area. Kept together so the import
 // modal and the Logistics view share one implementation.
 import { supabase } from '../../supabaseClient';
-import { normalizeItemName } from '../../utils/logistics/catalog';
+import { normalizeItemName, catalogRowsFromPriceItems, newPriceItemFromImport } from '../../utils/logistics/catalog';
 import { toEquipmentRows } from '../../utils/logistics/importMatch';
 
 export const LOGISTICS_MIGRATION = '20260927120000_add_logistics_foundation.sql';
@@ -20,10 +20,15 @@ export async function loadTrucks() {
   return data || [];
 }
 
+// The equipment catalog is the price list (Settings > Prices): each item's
+// truck space, dealers and Goodshuffle names, as catalog rows.
 export async function loadCatalog() {
-  const { data, error } = await supabase.from('equipment_catalog').select('*').order('goodshuffle_name');
+  const { data, error } = await supabase
+    .from('price_items')
+    .select('id, key, name, category, size_class, position_key, dealers, goodshuffle_names, sort_order')
+    .order('sort_order');
   if (error) throw error;
-  return data || [];
+  return catalogRowsFromPriceItems(data || []);
 }
 
 export async function loadEventEquipment(eventIds) {
@@ -42,21 +47,39 @@ export async function loadEventEquipment(eventIds) {
   return rows;
 }
 
-// answers: [{ name, size_class, position_key?, staff_per_unit? }] -- the
-// staffing fields are only sent when given (they need the staffing migration).
+// Answers for Goodshuffle names the price list didn't know:
+// [{ name, size_class, position_key?, staff_per_unit?, item_id? }].
+// With item_id the name is added to that price item's Goodshuffle names;
+// otherwise it becomes a new price item (no price yet).
 export async function saveCatalogEntries(answers) {
   if (!answers.length) return;
-  const { error } = await supabase.from('equipment_catalog').upsert(
-    answers.map(a => ({
-      goodshuffle_name: a.name.trim(),
-      name_key: normalizeItemName(a.name),
-      size_class: a.size_class,
-      ...('staff_per_unit' in a ? { position_key: a.position_key || null, staff_per_unit: a.staff_per_unit || 0 } : {}),
-      updated_at: new Date().toISOString()
-    })),
-    { onConflict: 'name_key' }
-  );
-  if (error) throw error;
+  const { data: existing, error: loadError } = await supabase.from('price_items').select('id, key, goodshuffle_names');
+  if (loadError) throw loadError;
+  const byId = new Map((existing || []).map(i => [i.id, i]));
+  const taken = (existing || []).map(i => i.key);
+  const now = new Date().toISOString();
+  const extraNames = new Map(); // item id -> names to add
+  const inserts = [];
+  for (const a of answers) {
+    if (a.item_id && byId.has(a.item_id)) {
+      extraNames.set(a.item_id, [...(extraNames.get(a.item_id) || []), a.name.trim()]);
+    } else {
+      const item = newPriceItemFromImport(a, taken);
+      taken.push(item.key);
+      inserts.push(item);
+    }
+  }
+  for (const [id, names] of extraNames) {
+    const current = byId.get(id).goodshuffle_names || [];
+    const keys = new Set(current.map(normalizeItemName));
+    const merged = [...current, ...names.filter(n => !keys.has(normalizeItemName(n)))];
+    const { error } = await supabase.from('price_items').update({ goodshuffle_names: merged, updated_at: now }).eq('id', id);
+    if (error) throw error;
+  }
+  if (inserts.length) {
+    const { error } = await supabase.from('price_items').insert(inserts);
+    if (error) throw error;
+  }
 }
 
 // Replace an event's equipment with a freshly imported set. Not atomic

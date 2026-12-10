@@ -4,13 +4,12 @@ import ImportPullSheetModal from '../logistics/ImportPullSheetModal';
 import DispatchBoard from '../logistics/DispatchBoard';
 import ReturnsPanel from '../logistics/ReturnsPanel';
 import TruckSettings from '../logistics/TruckSettings';
-import CatalogSettings from '../logistics/CatalogSettings';
 import {
   loadTrucks, loadCatalog, loadEventEquipment, isMissingSchemaError, LOGISTICS_MIGRATION
 } from '../logistics/logisticsData';
 
 // Logistics: two everyday tabs (Dispatch, Returns) plus a setup screen for
-// trucks and the equipment catalog behind the gear button. (Simplified
+// trucks behind the gear button (item truck space lives in Settings > Prices). (Simplified
 // 2026-09-30 -- the old per-event "Event Equipment" tab is covered by the
 // dispatch board's day summary.)
 export default function LogisticsView({
@@ -22,7 +21,6 @@ export default function LogisticsView({
   onEventsChanged
 }) {
   const [tab, setTab] = useState('dispatch'); // 'dispatch' | 'returns' | 'setup'
-  const [setupTab, setSetupTab] = useState('trucks'); // 'trucks' | 'catalog'
   const [trucks, setTrucks] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [equipment, setEquipment] = useState([]);
@@ -103,9 +101,9 @@ export default function LogisticsView({
             <button
               onClick={() => setTab('setup')}
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-sm inline-flex items-center gap-1.5 text-gray-700"
-              title="Truck capacities and the equipment catalog"
+              title="Truck capacities"
             >
-              <SettingsIcon size={15} /> Trucks &amp; Catalog
+              <SettingsIcon size={15} /> Trucks
             </button>
           )}
           <button
@@ -142,20 +140,10 @@ export default function LogisticsView({
       {!schemaMissing && tab === 'returns' && <ReturnsPanel events={events} trucks={trucks} workers={workers} />}
       {!schemaMissing && tab === 'setup' && (
         <div className="space-y-4">
-          <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit">
-            {[['trucks', 'Trucks'], ['catalog', 'Equipment Catalog']].map(([id, label]) => (
-              <button
-                key={id}
-                onClick={() => setSetupTab(id)}
-                className={`px-4 py-2 rounded-md text-sm font-medium ${setupTab === id ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}
-              >
-                {label}
-              </button>
-            ))}
+          <TruckSettings trucks={trucks} onChanged={reload} />
+          <div className="bg-blue-50 border border-blue-200 text-blue-900 rounded-lg p-3 text-sm">
+            Truck space, dealers and Goodshuffle names for each item are set on the price list: Settings &gt; Prices.
           </div>
-          {setupTab === 'trucks'
-            ? <TruckSettings trucks={trucks} onChanged={reload} />
-            : <CatalogSettings catalog={catalog} positions={positions} onChanged={reload} />}
         </div>
       )}
 

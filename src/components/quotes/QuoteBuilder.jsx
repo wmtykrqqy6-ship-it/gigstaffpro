@@ -4,7 +4,7 @@ import { supabase } from '../../supabaseClient';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { isMissingSchemaError } from '../../utils/clientRecords';
-import { PRICE_CATEGORIES, formatPrice, unitLabel, packageSummary } from '../../utils/priceList';
+import { QUOTE_CATEGORIES, formatPrice, unitLabel, packageSummary } from '../../utils/priceList';
 import {
   AUTO_RULES, TRAVEL_FREE_MILES, priceQuote, partyHours, lineFromItem, customLine, cleanLines, suggestPackage, toTime24
 } from '../../utils/quotePricing';
@@ -358,7 +358,7 @@ export default function QuoteBuilder({ lead, quote, onClose, onSaved, onPayments
                 <div className="flex flex-wrap items-center gap-2 mt-3">
                   <select className={`${input} sm:w-80`} value={adding} onChange={e => addItem(e.target.value)}>
                     <option value="">Add an item from the price list…</option>
-                    {PRICE_CATEGORIES.map(c => {
+                    {QUOTE_CATEGORIES.map(c => {
                       const list = active.filter(i => i.category === c.id);
                       return list.length ? (
                         <optgroup key={c.id} label={c.label}>
