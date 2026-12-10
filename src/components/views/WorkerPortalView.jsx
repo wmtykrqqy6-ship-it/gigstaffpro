@@ -15,7 +15,7 @@ import RouteNotice from '../logistics/RouteNotice';
 import TimeClockCard from '../TimeClockCard';
 import { DEFAULT_FEATURES } from '../../utils/features';
 import PushSettings from '../PushSettings';
-import { paidHours } from '../../utils/payHelpers';
+import { paidHours, computePay, isFlatPayAmount } from '../../utils/payHelpers';
 import { isWarehouseWorker } from '../../utils/logistics/dispatch';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
@@ -659,25 +659,22 @@ export default function WorkerPortalView({  loggedInWorker,
                         {paymentTrackingEnabled && eventPaymentSettings[inv.event_id] && (() => {
                           const s = eventPaymentSettings[inv.event_id];
                           const rateKey = getPayRateKey(inv.position_key);
-                          const hourlyRate = payRates[rateKey] || payRates[inv.position_key] || 0;
+                          // Same rate lookup as every other estimate: the worker's home market, else the base rate.
+                          const hourlyRate = getEffectiveRate
+                            ? getEffectiveRate(inv.position_key, currentWorker?.home_location_id || null)
+                            : (payRates[rateKey] || payRates[inv.position_key] || 0);
                           const numHours = paidHours(s.hours, minHoursRule, inv.position_key, currentWorker);
                           const numMiles = Number(s.miles) || 0;
-                          if (!hourlyRate || !numHours) return null;
-                          const basePay = numHours * hourlyRate;
-                          let travelPay = 0;
-                          for (const tier of travelTiers) {
-                            const min = Number(tier.min_miles ?? tier.minMiles ?? 0);
-                            const max = Number(tier.max_miles ?? tier.maxMiles ?? 0);
-                            const amt = Number(tier.pay_amount ?? tier.payAmount ?? tier.amount ?? 0);
-                            if (numMiles >= min && numMiles <= max) { travelPay = amt; break; }
-                          }
-                          const lakeBonus = s.isLakeGeneva ? (bonuses['Lake Geneva'] || 15) : 0;
-                          const subtotal = basePay + travelPay + lakeBonus;
-                          const total = (s.isHoliday ? subtotal * (bonuses['Holiday Multiplier'] || 1.5) : subtotal).toFixed(0);
+                          const flatPay = isFlatPayAmount(invEvent.flat_pay_amount) ? Number(invEvent.flat_pay_amount) : null;
+                          if (!flatPay && (!hourlyRate || !numHours)) return null;
+                          const pay = computePay({ hourlyRate, hours: numHours, miles: numMiles, isLakeGeneva: s.isLakeGeneva, isHoliday: s.isHoliday, flatPayAmount: flatPay, travelTiers, bonuses });
+                          const travelPay = pay.travelPay;
+                          const lakeBonus = pay.lakeGenevaBonus;
+                          const total = pay.totalPay.toFixed(0);
                           return (
                             <div className="mt-2 px-2 py-1.5 bg-green-50 border border-green-200 rounded-lg flex items-center justify-between">
                               <span className="text-xs text-gray-600">
-                                {numHours}h × ${hourlyRate}/hr
+                                {flatPay ? `$${flatPay.toFixed(0)} flat` : `${numHours}h × $${hourlyRate}/hr`}
                                 {travelPay > 0 && ` + $${travelPay} travel`}
                                 {lakeBonus > 0 && ` + $${lakeBonus} LG`}
                               </span>

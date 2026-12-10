@@ -4,17 +4,7 @@
 // All magic numbers and hardcoded values in one place
 // Makes it easy to adjust business rules without hunting through code
 
-// ============================================
-// PAYMENT CALCULATION CONSTANTS
-// ============================================
-
-export const PAYMENT = {
-  // Lake Geneva bonus amount
-  LAKE_GENEVA_BONUS: 15.00,
-
-  // Holiday pay multiplier (1.5x = time and a half)
-  HOLIDAY_MULTIPLIER: 1.5,
-};
+// Pay defaults (Lake Geneva bonus, holiday multiplier) live in src/utils/payHelpers.js.
 
 // ============================================
 // WORKER RANK SYSTEM

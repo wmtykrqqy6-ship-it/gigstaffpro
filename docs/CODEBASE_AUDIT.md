@@ -90,6 +90,7 @@
 ## 7. Incomplete / Duplicated / Abandoned
 
 - ✅ `getPayRateKey` — one shared definition in `src/utils/positionHelpers.js` (tested).
+- ✅ Pay formula — one `computePay()` in `src/utils/payHelpers.js` (tested), used by the Payment Calculator and every pay estimate (2026-12-10).
 - ✅ Add/Edit event modals — thin wrappers around one `EventFormModal.jsx`.
 - ✅ Branded email template — one helper, kept as two deliberate copies (`api/_lib/emailShell.js` and `src/utils/emailShell.js`) because `api/` isn't bundled through Vite.
 - ✅ Quote pricing, price list, quote terms, quote payments, client email settings and `escapeHtml` — one copy each in `api/_lib/`, imported by the app too (2026-12-10; they used to be copied into `src/utils/` and kept in step by a test).
