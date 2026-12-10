@@ -13,8 +13,6 @@ export function clockPositions(worker, positions = []) {
   return (positions || []).filter(p => p?.key && crew.has(p.key) && skills.has(p.key));
 }
 
-export const canUseTimeClock = (worker, positions = []) => clockPositions(worker, positions).length > 0;
-
 // Hours between two times, to the minute, as a 2-decimal number.
 export function hoursBetween(clockIn, clockOut) {
   const a = new Date(clockIn).getTime();

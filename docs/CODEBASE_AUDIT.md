@@ -37,7 +37,7 @@
   utils/              date/position/auth/email helpers, calendarHelpers, quarterHourTime;
     logistics/        pure, tested logistics logic (capacity, parser, dispatch, field views, staffing)
 /supabase/migrations/ 23 SQL migrations (RLS lockdown + features), applied by hand in the SQL editor
-/docs/                CODEBASE_AUDIT.md (this file), LOGISTICS.md, chat-history/
+/docs/                CODEBASE_AUDIT.md (this file) and one file per feature (LOGISTICS.md, QUOTES.md, ...)
 /database-backup/     local backups — gitignored
 ```
 

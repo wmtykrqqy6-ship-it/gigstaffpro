@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findImportMatch, toEquipmentRows, groupEquipment, diffEquipment, formatDiff } from './importMatch';
+import { findImportMatch, toEquipmentRows, diffEquipment, formatDiff } from './importMatch';
 import { normalizeItemName, buildCatalogMap, suggestSizeClass, classifyLineItems, applyClassifications } from './catalog';
 
 const parsedItems = [
@@ -38,16 +38,10 @@ describe('findImportMatch', () => {
   });
 });
 
-describe('toEquipmentRows / groupEquipment', () => {
-  it('links accessories to parents by line number and round-trips', () => {
+describe('toEquipmentRows', () => {
+  it('links accessories to parents by line number', () => {
     const rows = toEquipmentRows('evt', parsedItems.map(i => ({ ...i, size_class: 'x' })));
     expect(rows[2]).toMatchObject({ event_id: 'evt', line_no: 3, item_name: 'Chip Trays', parent_line_no: 2, quantity: 3 });
-    const grouped = groupEquipment(rows);
-    expect(grouped.map(g => [g.item_name, g.accessories.map(a => a.quantity)])).toEqual([
-      ['50 Guests Package', []],
-      ['Blackjack Table', [3]],
-      ['Roulette Table', [1]]
-    ]);
   });
 });
 

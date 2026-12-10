@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import { Calendar, Users, Clock, MapPin, DollarSign, Mail, Phone, CheckCircle, XCircle, Menu, Plus, Search, Filter, Star, Bell, Settings, LogOut, ChevronDown, TrendingUp, Send, Trash2, Edit, Download, BarChart3, AlertCircle, X, MessageSquare, Award, Target, FileText, History, Copy, Home, Briefcase, User } from 'lucide-react';
-import { hashPin } from './utils/authHelpers';
 import { loadHostLabelFromServer } from './utils/hostLabelHelper';
 import { loadBusinessNameFromServer } from './utils/businessName';
 import { formatTime, parseDateSafe } from './utils/dateHelpers';
@@ -11,15 +9,11 @@ import {
   getPositionLabel,
   getPositionKey,
   getPayRateKey,
-  positionMatches,
   isAssignmentFilled
 } from './utils/positionHelpers';
 import {
   RANK_ACCESS_DAYS,
   PAYMENT,
-  UI,
-  ERROR_MESSAGES,
-  SUCCESS_MESSAGES,
   WORKER_COLUMNS
 } from './constants';
 import LoginScreen from './components/LoginScreen';
@@ -112,10 +106,6 @@ const GigStaffPro = () => {
   // Sales managers see Sales, Events and part of Settings (src/utils/adminNav.js).
   const [staffRole, setStaffRole] = useState(null);
   const [savingWorker, setSavingWorker] = useState(false);
-  const [savingEvent, setSavingEvent] = useState(false);
-  const [deletingAssignment, setDeletingAssignment] = useState(false);
-  const [assigningWorker, setAssigningWorker] = useState(false);
-  const [exportingCSV, setExportingCSV] = useState(false);
   const [rankAccessDays, setRankAccessDays] = useState(RANK_ACCESS_DAYS);
   const [timeFormat, setTimeFormat] = useState('12'); // '12' or '24' hour format
   const [workerTab, setWorkerTab] = useState('dashboard'); // 'dashboard' or 'profile'

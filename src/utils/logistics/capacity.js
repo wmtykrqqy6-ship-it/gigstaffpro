@@ -124,8 +124,6 @@ export function checkLoadCapacity(truck, load) {
   };
 }
 
-const STATUS_RANK = { green: 0, yellow: 1, red: 2 };
-
 // Check a load against every active truck in priority order (Yellow -> Black
 // -> White) and suggest the first one where it's green. If no truck is green,
 // fall back to the first yellow so the UI can still point somewhere, flagged.
@@ -145,6 +143,3 @@ export function checkAllTrucks(trucks = [], load) {
   return { results, suggestion };
 }
 
-export function worstStatus(statuses = []) {
-  return statuses.reduce((worst, s) => (STATUS_RANK[s] > STATUS_RANK[worst] ? s : worst), 'green');
-}

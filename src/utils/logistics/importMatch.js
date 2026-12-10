@@ -40,23 +40,6 @@ export function toEquipmentRows(eventId, items = []) {
   }));
 }
 
-// Group equipment rows back into parents with nested accessories, for display.
-export function groupEquipment(rows = []) {
-  const sorted = rows.slice().sort((a, b) => (a.line_no ?? 0) - (b.line_no ?? 0));
-  const parents = [];
-  const byLine = new Map();
-  for (const row of sorted) {
-    if (row.parent_line_no == null || !byLine.has(row.parent_line_no)) {
-      const group = { ...row, accessories: [] };
-      parents.push(group);
-      byLine.set(row.line_no, group);
-    } else {
-      byLine.get(row.parent_line_no).accessories.push(row);
-    }
-  }
-  return parents;
-}
-
 function totalsByName(rows) {
   const totals = new Map();
   for (const row of rows) {

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { workerFetch } from '../../utils/workerApi';
-import { Calendar, ChevronDown, Clock, MapPin, DollarSign, Star, XCircle, RefreshCw, Briefcase, CheckCircle, Mail, Phone, MessageSquare, X, Award, User, Users, ClipboardList, Send } from 'lucide-react';
+import { Calendar, ChevronDown, Clock, MapPin, XCircle, CheckCircle, MessageSquare, X, Users, ClipboardList, Send } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
-import { getPositionLabel, getPositionKey, getPayRateKey, positionMatches, isAssignmentFilled } from '../../utils/positionHelpers';
+import { getPositionLabel, getPayRateKey, positionMatches, isAssignmentFilled } from '../../utils/positionHelpers';
 import { getHostLabel } from '../../utils/hostLabelHelper';
 import AvailableEventsSection from '../AvailableEventsSection';
 import ProfileView from './ProfileView';
@@ -279,8 +279,6 @@ export default function WorkerPortalView({  loggedInWorker,
         return eventDateOnly < todayOnly;
       })
       .sort((a, b) => new Date(b.event.date) - new Date(a.event.date));
-
-    const totalEarnings = currentWorker.earnings || 0;
 
     // Opens the "Can't make it" form; the server frees the spot, moves up
     // standby, logs it and emails the office (late ones need a reason).

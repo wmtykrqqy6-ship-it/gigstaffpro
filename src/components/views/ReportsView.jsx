@@ -1,19 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ClipboardList, CheckCircle, Clock, XCircle, ChevronDown } from 'lucide-react';
+import { ClipboardList, CheckCircle, Clock, ChevronDown } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
 import PostEventReportModal from '../modals/PostEventReportModal';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
-
-const RATING_CHANGES = {
-  completed: 0.05,
-  late: -0.25,
-  left_early: -0.25,
-  late_cancel: -0.5,
-  no_show: -1.0
-};
 
 const STATUS_LABELS = {
   completed: { label: 'Completed', color: 'bg-green-100 text-green-800' },
