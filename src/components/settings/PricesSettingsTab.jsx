@@ -11,6 +11,7 @@ import QuickBooksCard from './QuickBooksCard';
 import {
   PRICE_CATEGORIES, PRICE_UNITS, BONUS_KEY, formatPrice, unitLabel, packageSummary, validatePriceItem, groupPriceItems
 } from '../../utils/priceList';
+import { SIZE_CLASSES, SIZE_CLASS_LABELS } from '../../utils/logistics/catalog';
 
 const input = 'w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm';
 
@@ -34,8 +35,16 @@ function ContentsEditor({ contents, tables, onChange }) {
   );
 }
 
-function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
-  const [form, setForm] = useState(() => ({ ...item, price: item.price ?? '', dealers: item.dealers ?? 0 }));
+function ItemEditor({ item, tables, pools, positions = [], onCancel, onSave, saving }) {
+  const [form, setForm] = useState(() => ({
+    ...item,
+    price: item.price ?? '',
+    dealers: item.dealers ?? 0,
+    ...('goodshuffle_names' in item ? { goodshuffle_names: (item.goodshuffle_names || []).join('\n') } : {})
+  }));
+  const gear = form.category === 'gear';
+  const hasLogistics = 'size_class' in form;
+  const knownPosition = positions.some(p => p.key === form.position_key);
   const set = (patch) => setForm(f => ({ ...f, ...patch }));
   return (
     <div className="bg-gray-50 border rounded-lg p-3 space-y-2">
@@ -48,6 +57,7 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
             {PRICE_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
         </label>
+        {!gear && <>
         <label className="text-xs text-gray-600">Price ($)
           <input type="number" step="0.01" className={input} value={form.unit === 'custom' ? '' : form.price} disabled={form.unit === 'custom'}
             placeholder={form.unit === 'custom' ? 'Set on each quote' : 'Leave blank to price on each quote'} onChange={e => set({ price: e.target.value })} />
@@ -57,6 +67,7 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
             {PRICE_UNITS.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
           </select>
         </label>
+        </>}
         {form.category === 'table' && (
           <>
             <label className="text-xs text-gray-600">Size / players
@@ -65,9 +76,31 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
             <label className="text-xs text-gray-600">Dealers per table
               <input type="number" min="0" max="20" className={input} value={form.dealers} onChange={e => set({ dealers: e.target.value })} />
             </label>
+            {'position_key' in form && (
+              <label className="text-xs text-gray-600">Dealer position (staffing on pull sheet import)
+                <select className={input} value={form.position_key || ''} onChange={e => set({ position_key: e.target.value || null })}>
+                  <option value="">No staff</option>
+                  {!knownPosition && form.position_key && <option value={form.position_key}>{form.position_key}</option>}
+                  {positions.filter(p => p && p.key).map(p => <option key={p.key} value={p.key}>{p.label || p.key}</option>)}
+                </select>
+              </label>
+            )}
           </>
         )}
+        {hasLogistics && (
+          <label className="text-xs text-gray-600">Truck space (Logistics)
+            <select className={input} value={form.size_class || ''} onChange={e => set({ size_class: e.target.value || null })}>
+              <option value="">Not set (asked on the next pull sheet import)</option>
+              {SIZE_CLASSES.map(c => <option key={c} value={c}>{SIZE_CLASS_LABELS[c]}</option>)}
+            </select>
+          </label>
+        )}
       </div>
+      {'goodshuffle_names' in form && (
+        <label className="block text-xs text-gray-600">Other names on Goodshuffle pull sheets (one per line; the name above always matches)
+          <textarea rows={2} className={input} value={form.goodshuffle_names || ''} onChange={e => set({ goodshuffle_names: e.target.value })} />
+        </label>
+      )}
       {pools.length > 0 && (form.category === 'table' || form.category === 'addon') && (
         <label className="block text-xs text-gray-600">Uses table stock (for availability)
           <select className={input} value={form.stock_pool || ''} onChange={e => set({ stock_pool: e.target.value || null })}>
@@ -81,6 +114,7 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
           <ContentsEditor contents={form.contents} tables={tables} onChange={contents => set({ contents })} />
         </div>
       )}
+      {!gear && <>
       <label className="block text-xs text-gray-600">Description (shown to the client on the quote)
         <textarea rows={3} className={input} value={form.description || ''} onChange={e => set({ description: e.target.value })} />
       </label>
@@ -94,6 +128,7 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
         )}
         <label className="flex items-center space-x-1"><input type="checkbox" checked={form.active !== false} onChange={e => set({ active: e.target.checked })} /><span>Offer on quotes</span></label>
       </div>
+      </>}
       <div className="flex justify-end space-x-2">
         <button type="button" onClick={onCancel} className="px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-sm hover:bg-gray-200">Cancel</button>
         <button type="button" disabled={saving} onClick={() => onSave(form)} className="px-3 py-1.5 bg-red-900 text-white rounded-lg text-sm hover:bg-red-800 disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
@@ -104,7 +139,7 @@ function ItemEditor({ item, tables, pools, onCancel, onSave, saving }) {
 
 // Settings > Prices (CRM Phase 2 step 1, docs/QUOTES.md): the price list
 // quotes are built from. Admins and sales managers only (price_items RLS).
-export default function PricesSettingsTab() {
+export default function PricesSettingsTab({ positions = [] }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [items, setItems] = useState([]);
@@ -133,6 +168,8 @@ export default function PricesSettingsTab() {
   const groups = useMemo(() => groupPriceItems(showHidden ? items : items.filter(i => i.active !== false)), [items, showHidden]);
   const tables = useMemo(() => items.filter(i => i.category === 'table'), [items]);
   const hiddenCount = items.filter(i => i.active === false).length;
+  // One equipment list SQL (20261210130000) run: items carry truck space too.
+  const hasLogistics = items.some(i => 'size_class' in i);
 
   const save = async (form, existing) => {
     const { item, error } = validatePriceItem(form, { takenKeys: items.map(i => i.key) });
@@ -185,15 +222,18 @@ export default function PricesSettingsTab() {
           <ul className="divide-y">
             {editing === `new:${g.id}` && (
               <li className="p-3">
-                <ItemEditor item={{ category: g.id, unit: g.id === 'table' ? 'table' : 'each', dealers: g.id === 'table' ? 1 : 0, taxable: true, active: true }}
-                  tables={tables} pools={pools} saving={saving} onCancel={() => setEditing(null)} onSave={form => save(form, null)} />
+                <ItemEditor item={{
+                  category: g.id, unit: g.id === 'gear' ? 'custom' : g.id === 'table' ? 'table' : 'each', dealers: g.id === 'table' ? 1 : 0, taxable: true, active: true,
+                  ...(hasLogistics ? { size_class: { table: 'blackjack', package: 'package', gear: 'accessory', addon: 'decor' }[g.id] || 'ignore', position_key: null, goodshuffle_names: [] } : {})
+                }}
+                  tables={tables} pools={pools} positions={positions} saving={saving} onCancel={() => setEditing(null)} onSave={form => save(form, null)} />
               </li>
             )}
             {g.items.length === 0 && editing !== `new:${g.id}` && <li className="px-4 py-3 text-sm text-gray-400">Nothing here yet.</li>}
             {g.items.map(item => (
               <li key={item.id} className="px-4 py-3">
                 {editing === item.id ? (
-                  <ItemEditor item={item} tables={tables} pools={pools} saving={saving} onCancel={() => setEditing(null)} onSave={form => save(form, item)} />
+                  <ItemEditor item={item} tables={tables} pools={pools} positions={positions} saving={saving} onCancel={() => setEditing(null)} onSave={form => save(form, item)} />
                 ) : (
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -203,14 +243,17 @@ export default function PricesSettingsTab() {
                           item.category === 'package' ? packageSummary(item.contents, items) : null].filter(Boolean).join(' · ')}
                       </p>
                       <div className="flex flex-wrap gap-1 mt-1">
-                        {item.taxable === false && <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded-full">No tax added</span>}
+                        {item.size_class && item.size_class !== 'ignore' && <span className="text-xs bg-blue-50 text-blue-700 px-1.5 rounded-full">Truck: {SIZE_CLASS_LABELS[item.size_class]?.split(' (')[0]}</span>}
+                        {hasLogistics && !item.size_class && <span className="text-xs bg-amber-50 text-amber-700 border border-amber-100 px-1.5 rounded-full">No truck space set</span>}
+                        {(item.goodshuffle_names || []).length > 0 && <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded-full" title={item.goodshuffle_names.join(', ')}>Goodshuffle: {item.goodshuffle_names.join(', ')}</span>}
+                        {item.taxable === false && item.category !== 'gear' && <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded-full">No tax added</span>}
                         {item.bonus_game && <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded-full">Bonus game</span>}
                         {item.active === false && <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded-full">Not offered</span>}
                         {!item.description && item.category === 'table' && <span className="text-xs bg-amber-50 text-amber-700 border border-amber-100 px-1.5 rounded-full">No description yet</span>}
                       </div>
                     </div>
                     <div className="flex items-center space-x-3 flex-shrink-0">
-                      <span className="text-sm text-gray-900 text-right">{formatPrice(item.price)}{item.price !== null && item.price !== undefined && <span className="text-xs text-gray-500"> {unitLabel(item.unit)}</span>}</span>
+                      <span className="text-sm text-gray-900 text-right">{item.category === 'gear' ? <span className="text-xs text-gray-500">Not sold</span> : <>{formatPrice(item.price)}{item.price !== null && item.price !== undefined && <span className="text-xs text-gray-500"> {unitLabel(item.unit)}</span>}</>}</span>
                       <button onClick={() => setEditing(item.id)} className="text-gray-400 hover:text-gray-700" aria-label="Edit"><Pencil size={15} /></button>
                       <button onClick={() => remove(item)} className="text-gray-400 hover:text-red-700" aria-label="Delete"><Trash2 size={15} /></button>
                     </div>

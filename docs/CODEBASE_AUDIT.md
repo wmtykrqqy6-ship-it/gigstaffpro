@@ -29,7 +29,7 @@
   constants.js        business-rule constants, WORKER_COLUMNS allow-list
   components/         LoginScreen, Header, Navigation, MonthCalendar, EventsAgendaList, ...
     logistics/        Delivery Logistics UI (import, dispatch board, load sheets, crew route,
-                      warehouse loading, returns, trucks/catalog settings)
+                      warehouse loading, returns, trucks settings; item truck space lives on the price list)
     modals/           EventFormModal (shared by Add/Edit), Assign/Invite/Bulk Invite, Payment Calculator, ...
     ui/               ConfirmDialog, Toast, QuarterHourInput
     views/            Dashboard, Events, Schedule, Applications, Logistics, Staff, Payments, Reports,

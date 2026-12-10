@@ -1696,7 +1696,7 @@ export default function SettingsView({
 
       {/* ── PAY RATES TAB ── */}
       {activeTab === 'features' && <FeaturesCard onChanged={onFeaturesChanged} />}
-      {activeTab === 'prices' && <PricesSettingsTab />}
+      {activeTab === 'prices' && <PricesSettingsTab positions={positions} />}
       {activeTab === 'email' && <EmailSettingsTab />}
       {activeTab === 'accesslog' && <ClientAccessLogCard />}
 

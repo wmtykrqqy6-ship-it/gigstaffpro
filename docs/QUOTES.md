@@ -45,6 +45,12 @@ Build order (one PR and one SQL file each):
 
 ## Price list (step 1)
 
+- Since 2026-12-10 this is the only equipment list: it also holds each
+  item's truck space, dealer position and Goodshuffle names for Logistics
+  (see docs/LOGISTICS.md, "One equipment list"), plus a `gear` category
+  ("Equipment (not sold)") that quotes never offer. Migration
+  `20261210130000_merge_catalog_into_price_items.sql`.
+
 - Table `public.price_items` (migration
   `20261127130000_add_price_items.sql`), admin-only (RLS `is_admin()`); the
   client page will read prices through the server only.

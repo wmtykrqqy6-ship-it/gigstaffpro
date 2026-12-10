@@ -53,6 +53,8 @@ export default function ImportPullSheetModal({
   const [baseItems, setBaseItems] = useState([]);
   const [unknown, setUnknown] = useState([]);
   const [answers, setAnswers] = useState({});
+  // Unknown name -> price item id it's another name for ('' = a new item).
+  const [links, setLinks] = useState({});
   const [address, setAddress] = useState('');
   // Snapshot handed to the event form (kept stable so it's applied once).
   const [createPrefill, setCreatePrefill] = useState(null);
@@ -71,6 +73,7 @@ export default function ImportPullSheetModal({
     setBaseItems([]);
     setUnknown([]);
     setAnswers({});
+    setLinks({});
     setAddress('');
     setCreatePrefill(null);
     setKeepExistingAddress(false);
@@ -99,6 +102,7 @@ export default function ImportPullSheetModal({
       setBaseItems(items);
       setUnknown(unknownItems);
       setAnswers(Object.fromEntries(unknownItems.map(u => [normalizeItemName(u.name), u.suggestion])));
+      setLinks({});
       setAddress(result.address.full);
       setStep('review');
     } catch (err) {
@@ -108,7 +112,27 @@ export default function ImportPullSheetModal({
     }
   };
 
-  const items = useMemo(() => applyClassifications(baseItems, answers), [baseItems, answers]);
+  // Price list items (the catalog rows carry their item), for "Same item as".
+  const priceItems = useMemo(() => {
+    const byId = new Map();
+    for (const row of catalog) if (row.item_id && !byId.has(row.item_id)) byId.set(row.item_id, row);
+    return [...byId.values()].sort((a, b) => String(a.item_name).localeCompare(String(b.item_name)));
+  }, [catalog]);
+  const linkedItem = (name) => {
+    const id = links[normalizeItemName(name)];
+    return id ? priceItems.find(i => i.item_id === id) || null : null;
+  };
+  // Size class answers, with linked names taking their item's truck space.
+  const effectiveAnswers = useMemo(() => {
+    const out = { ...answers };
+    for (const [key, id] of Object.entries(links)) {
+      const item = id && priceItems.find(i => i.item_id === id);
+      if (item) out[key] = item.size_class;
+    }
+    return out;
+  }, [answers, links, priceItems]);
+
+  const items = useMemo(() => applyClassifications(baseItems, effectiveAnswers), [baseItems, effectiveAnswers]);
   const counts = useMemo(() => summarizeEquipment(items), [items]);
   const fit = useMemo(() => checkAllTrucks(trucks, counts), [trucks, counts]);
   const match = useMemo(() => (parsed ? findImportMatch(parsed, events) : null), [parsed, events]);
@@ -118,7 +142,11 @@ export default function ImportPullSheetModal({
   // (20260930120000_add_catalog_staffing.sql); before that migration the
   // import works exactly as before, just without staffing.
   const staffingEnabled = catalog.some(row => 'staff_per_unit' in row);
-  const unknownStaffing = (name) => suggestStaffing(name, answers[normalizeItemName(name)], positions);
+  const unknownStaffing = (name) => {
+    const linked = linkedItem(name);
+    if (linked) return { position_key: linked.position_key, staff_per_unit: linked.staff_per_unit };
+    return suggestStaffing(name, answers[normalizeItemName(name)], positions);
+  };
   const staffingMap = useMemo(() => {
     const map = buildStaffingMap(catalog);
     for (const u of unknown) {
@@ -126,7 +154,7 @@ export default function ImportPullSheetModal({
       if (d.position_key && d.staff_per_unit > 0) map.set(normalizeItemName(u.name), d);
     }
     return map;
-  }, [catalog, unknown, answers, positions]);
+  }, [catalog, unknown, answers, links, priceItems, positions]);
   const suggestedStaff = useMemo(
     () => (staffingEnabled ? staffingFromItems(items, staffingMap) : {}),
     [staffingEnabled, items, staffingMap]
@@ -157,7 +185,8 @@ export default function ImportPullSheetModal({
   const saveAnswers = async () => {
     await saveCatalogEntries(unknown.map(u => ({
       name: u.name,
-      size_class: answers[normalizeItemName(u.name)],
+      size_class: effectiveAnswers[normalizeItemName(u.name)],
+      item_id: links[normalizeItemName(u.name)] || null,
       ...(staffingEnabled ? unknownStaffing(u.name) : {})
     })));
   };
@@ -399,20 +428,33 @@ export default function ImportPullSheetModal({
                 {unknown.length > 0 && (
                   <div>
                     <h5 className="text-sm font-semibold text-gray-900 mb-1">New items — how should these be counted?</h5>
-                    <p className="text-xs text-gray-500 mb-2">Asked once; saved to the equipment catalog for future imports.</p>
+                    <p className="text-xs text-gray-500 mb-2">Asked once. Pick the price list item it is, or count it as a new item (added to Settings &gt; Prices without a price).</p>
                     <div className="border border-gray-200 rounded-lg divide-y">
                       {unknown.map(u => {
                         const key = normalizeItemName(u.name);
                         return (
                           <div key={key} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2">
                             <span className="text-sm text-gray-900">{u.name}</span>
-                            <select
-                              value={answers[key] || ''}
-                              onChange={(e) => setAnswers(a => ({ ...a, [key]: e.target.value }))}
-                              className="px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
-                            >
-                              {SIZE_CLASSES.map(c => <option key={c} value={c}>{SIZE_CLASS_LABELS[c]}</option>)}
-                            </select>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <select
+                                value={links[key] || ''}
+                                onChange={(e) => setLinks(l => ({ ...l, [key]: e.target.value }))}
+                                className="px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500 max-w-[14rem]"
+                                title="Is this an item already on the price list?"
+                              >
+                                <option value="">New item</option>
+                                {priceItems.map(i => <option key={i.item_id} value={i.item_id}>Same as: {i.item_name}</option>)}
+                              </select>
+                              {!links[key] && (
+                                <select
+                                  value={answers[key] || ''}
+                                  onChange={(e) => setAnswers(a => ({ ...a, [key]: e.target.value }))}
+                                  className="px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                                >
+                                  {SIZE_CLASSES.map(c => <option key={c} value={c}>{SIZE_CLASS_LABELS[c]}</option>)}
+                                </select>
+                              )}
+                            </div>
                           </div>
                         );
                       })}

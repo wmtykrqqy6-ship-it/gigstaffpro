@@ -471,7 +471,7 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
       {loading ? (
         <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">Loading…</div>
       ) : activeTrucks.length === 0 && !personalTruck ? (
-        <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">No active trucks — add them under Trucks &amp; Catalog.</div>
+        <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">No active trucks — add them under Trucks.</div>
       ) : runCards.length === 0 ? (
         <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
           {dayEvents.length ? 'Nothing planned yet — add a vehicle above, then load events onto it.' : 'Nothing planned for this day.'}
@@ -669,7 +669,7 @@ function RunCard({
         {(!roles.active || (roles.active && !personal && driverCount === 0) || carCapacityMissing) && (
           <p className="w-full text-[11px] text-amber-700">
             {carCapacityMissing
-              ? 'Enter what fits in a car under Trucks & Catalog (Personal vehicle) — until then everything shows as not fitting.'
+              ? 'Enter what fits in a car under Trucks (Personal vehicle) — until then everything shows as not fitting.'
               : !roles.active
                 ? 'Showing everyone. Add a Set Up Driver position in Settings → Positions and tick it on your drivers to limit these lists.'
                 : 'No Set Up Drivers yet — tick “Set Up Driver” on workers in Staff → Edit.'}

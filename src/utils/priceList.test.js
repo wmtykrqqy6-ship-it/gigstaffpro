@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatPrice, makeItemKey, normalizeContents, packageSummary, validatePriceItem, groupPriceItems, unitLabel } from './priceList';
+import { formatPrice, makeItemKey, normalizeContents, packageSummary, validatePriceItem, groupPriceItems, unitLabel, parseGoodshuffleNames, QUOTE_CATEGORIES, PRICE_CATEGORIES } from './priceList';
 
 describe('price list', () => {
   it('formats prices', () => {
@@ -44,5 +44,29 @@ describe('price list', () => {
     const groups = groupPriceItems([{ name: 'B', category: 'addon', sort_order: 2 }, { name: 'A', category: 'addon', sort_order: 1 }, { name: 'T', category: 'table' }]);
     expect(groups[0].items.map(i => i.name)).toEqual(['T']);
     expect(groups.find(g => g.id === 'addon').items.map(i => i.name)).toEqual(['A', 'B']);
+  });
+
+  it('carries truck space, dealer position and Goodshuffle names once those columns exist', () => {
+    const plain = validatePriceItem({ name: 'Craps', category: 'table' }).item;
+    expect('size_class' in plain || 'position_key' in plain || 'goodshuffle_names' in plain).toBe(false);
+    const t = validatePriceItem({
+      name: '8ft Craps Table', category: 'table', dealers: 1, size_class: 'craps', position_key: 'craps',
+      goodshuffle_names: '8ft Craps Table\n8 ft craps, 8ft craps table\n'
+    }).item;
+    expect(t).toMatchObject({ size_class: 'craps', position_key: 'craps', dealers: 1, goodshuffle_names: ['8 ft craps'] });
+    const addon = validatePriceItem({ name: 'Marquee', category: 'addon', size_class: 'chairs', position_key: 'craps', goodshuffle_names: [] }).item;
+    expect(addon).toMatchObject({ size_class: 'chairs', position_key: null, dealers: 0 });
+    expect(validatePriceItem({ name: 'X', category: 'addon', size_class: 'bogus' }).item.size_class).toBeNull();
+  });
+
+  it('parses Goodshuffle names', () => {
+    expect(parseGoodshuffleNames(['A', ' a ', 'B', ''], 'b')).toEqual(['A']);
+    expect(parseGoodshuffleNames('One, Two\nThree')).toEqual(['One', 'Two', 'Three']);
+  });
+
+  it('keeps not-sold equipment off quotes', () => {
+    expect(PRICE_CATEGORIES.map(c => c.id)).toContain('gear');
+    expect(QUOTE_CATEGORIES.map(c => c.id)).not.toContain('gear');
+    expect(validatePriceItem({ name: 'Chip Trays', category: 'gear', unit: 'custom' }).item).toMatchObject({ category: 'gear', price: null, dealers: 0 });
   });
 });

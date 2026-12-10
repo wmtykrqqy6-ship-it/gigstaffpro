@@ -18,14 +18,29 @@ Goodshuffle pull sheet PDFs as the data source (Goodshuffle has no API).
 | Capacity check (pure, tested) | `src/utils/logistics/capacity.js` |
 | Pull sheet parser (pure, tested against fixtures) | `src/utils/logistics/pullSheetParser.js` |
 | Browser PDF text extraction (pdf.js, lazy-loaded) | `src/utils/logistics/pdfText.js` |
-| Catalog name → size class | `src/utils/logistics/catalog.js` |
+| Catalog name → size class (built from the price list) | `src/utils/logistics/catalog.js` |
 | Import matching + equipment diff | `src/utils/logistics/importMatch.js` |
 | Dispatch: allocations, stop order, conflicts (pure, tested) | `src/utils/logistics/dispatch.js` |
 | Field views: per-trip item lists, load sheet order, returns (pure, tested) | `src/utils/logistics/fieldViews.js` |
 | Crew check-off endpoint logic (tested) | `api/_lib/routeActions.js` (actions `routeCheck`, `routeStopStatus` in `api/worker-actions.js`) |
 | UI | `src/components/views/LogisticsView.jsx`, `src/components/logistics/*` |
-| Schema | `supabase/migrations/20260927120000_add_logistics_foundation.sql`, `20260928120000_add_logistics_dispatch.sql`, `20260929120000_add_logistics_field_views.sql`, `20260930120000_add_catalog_staffing.sql`, `20261001120000_add_solo_and_personal_vehicle_runs.sql`, `20261002120000_add_route_reminders_sent.sql` |
+| Schema | `supabase/migrations/20260927120000_add_logistics_foundation.sql`, `20260928120000_add_logistics_dispatch.sql`, `20260929120000_add_logistics_field_views.sql`, `20260930120000_add_catalog_staffing.sql`, `20261001120000_add_solo_and_personal_vehicle_runs.sql`, `20261002120000_add_route_reminders_sent.sql`, `20261210130000_merge_catalog_into_price_items.sql` |
 | Test fixtures (3 real pull sheets + their receipts) | `src/utils/logistics/__fixtures__/` |
+
+## One equipment list (2026-12-10)
+
+The Equipment Catalog no longer exists as its own list. Every item lives in the price list
+(`public.price_items`, Settings > Prices), which carries its truck space (`size_class`), dealers per
+table (`dealers`) and dealer position (`position_key`), and the other names it has on Goodshuffle pull
+sheets (`goodshuffle_names`; its own name always matches). Equipment that is never sold on its own
+(chip trays, decks of cards) is in the **Equipment (not sold)** category, which never shows on
+quotes. `loadCatalog()` turns price items into catalog rows (`catalogRowsFromPriceItems`), so the
+import, capacity and staffing code is unchanged. Logistics > Trucks now only edits trucks.
+
+Values that disagreed when the lists were merged, as Dylan decided them on 2026-12-10: 8 ft craps 1
+dealer; Casino War and Let It Ride are game tables with 1 dealer (the Catalog had them as decor);
+all bonus game tables take blackjack-size truck space; CASINO Marquee Letters are decor on the price
+list but take chairs' truck space. The old `equipment_catalog` table is kept, unused, as a backup.
 
 ## Staffing from pull sheets
 
@@ -34,7 +49,7 @@ Seeded from the Goodshuffle descriptions and confirmed 2026-09-28: craps = 2 dea
 roulette and poker = 1. Vegas on Wheels' positions are named after games (`blackjack`, `craps`,
 `roulette`, `poker`, `let_it_ride`, `money_wheel`, …), so a new table is matched to a position by
 name (most specific wins: "3 Card Poker Table" → 3 Card Poker), falling back to its size class.
-Editable per item on the Catalog tab. Logic: `src/utils/logistics/staffing.js` (tested).
+Editable per item in Settings > Prices (dealers per table + dealer position). Logic: `src/utils/logistics/staffing.js` (tested).
 
 - **New event from a pull sheet:** the event form opens with staffing prefilled. Add extra dealers
   there for bigger events.
@@ -91,7 +106,7 @@ Start it from **Logistics → Import Pull Sheet**, or from **New Event / Create 
 and Events pages ("Upload pull sheet" at the top of the blank form, which hands off to the same
 import — `PullSheetImportLauncher` loads the trucks/catalog it needs).
 
-1. Upload pull sheet → parse → classify unknown item names (asked once, saved to `equipment_catalog`).
+1. Upload pull sheet → parse → classify unknown item names (asked once: "Same as" an existing price item adds the name to its Goodshuffle names; "New item" adds an unpriced item to the price list).
 2. Event with same `goodshuffle_invoice` → replace its equipment, showing a diff (`+2 Blackjack Table, −1 Roulette Table`). Date/time differences are shown, not auto-applied.
 3. Else same-date events with no invoice → "Attach to …?".
 
