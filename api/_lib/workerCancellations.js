@@ -75,8 +75,9 @@ export function daysUntilEvent(dateStr, now = new Date()) {
 export const LATE_CANCEL_DAYS = 7;
 
 // What the server allows. Before 7 days out: cancel as before (reason
-// optional). Inside 7 days: allowed, but a reason is required and it's
-// logged as late. After the event date: no.
+// optional). Inside 7 days (Dylan, 2026-12-10: "blocked unless I override
+// it"): the worker can't cancel; a reason is required and it becomes a
+// cancel REQUEST that an admin approves or declines. After the event: no.
 export function checkCancellation({ daysUntil, reason }) {
   const r = String(reason ?? '').trim();
   if (r.length > MAX_REASON_LENGTH) return { ok: false, error: `Please keep the reason under ${MAX_REASON_LENGTH} characters.` };
@@ -86,7 +87,7 @@ export function checkCancellation({ daysUntil, reason }) {
   if (late && r.length < MIN_REASON_LENGTH) {
     return { ok: false, needsReason: true, error: 'Please tell us why you can\'t make it.' };
   }
-  return { ok: true, late, reason: r };
+  return { ok: true, late, requestOnly: late, reason: r };
 }
 
 const whenText = (daysUntil) =>
@@ -95,9 +96,9 @@ const whenText = (daysUntil) =>
     : daysUntil === 1 ? 'TOMORROW'
     : `in ${daysUntil} days`;
 
-export function buildCancelAlert({ workerName, workerPhone, eventName, eventDate, eventTime, position, reason, daysUntil, late, promoted }) {
+export function buildCancelAlert({ workerName, workerPhone, eventName, eventDate, eventTime, position, reason, daysUntil, late, promoted, requested = false }) {
   const when = whenText(daysUntil);
-  const subject = `${late ? '⚠️ Late cancel: ' : 'Cancelled: '}${workerName || 'A worker'} can't make ${eventName || 'an event'}${when ? ` (${when})` : ''}`;
+  const subject = `${requested ? '⚠️ Cancel request: ' : late ? '⚠️ Late cancel: ' : 'Cancelled: '}${workerName || 'A worker'} can't make ${eventName || 'an event'}${when ? ` (${when})` : ''}`;
   const rows = [
     ['Worker', workerName],
     ['Phone', workerPhone],
@@ -105,14 +106,15 @@ export function buildCancelAlert({ workerName, workerPhone, eventName, eventDate
     ['Date', [eventDate, eventTime].filter(Boolean).join(' ')],
     ['Position', position],
     ['Reason', reason || '(none given)'],
-    ['Spot', promoted ? `Filled from standby: ${promoted === true ? 'a standby worker' : promoted}` : 'Now open: no one on standby took it'],
+    requested ? ['Status', 'Still on the shift until you approve. Approve or decline on the GigStaffPro Dashboard.']
+      : ['Spot', promoted ? `Filled from standby: ${promoted === true ? 'a standby worker' : promoted}` : 'Now open: no one on standby took it'],
   ].filter(([, v]) => v);
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111">
-<p style="margin:0 0 12px">${late ? '<strong style="color:#b91c1c">Late cancellation.</strong> ' : ''}${escapeHtml(workerName || 'A worker')} tapped "Can't make it" in the app${when ? ` for a shift ${escapeHtml(when.toLowerCase())}` : ''}.</p>
+<p style="margin:0 0 12px">${requested ? '<strong style="color:#b91c1c">Cancel request (inside 7 days).</strong> ' : late ? '<strong style="color:#b91c1c">Late cancellation.</strong> ' : ''}${escapeHtml(workerName || 'A worker')} tapped "Can't make it" in the app${when ? ` for a shift ${escapeHtml(when.toLowerCase())}` : ''}.</p>
 <table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#6b7280;vertical-align:top">${k}</td><td style="padding:4px 0">${escapeHtml(String(v))}</td></tr>`).join('')}</table>
-<p style="margin:16px 0 0;color:#6b7280;font-size:13px">They have been taken off the event in GigStaffPro.</p>
+<p style="margin:16px 0 0;color:#6b7280;font-size:13px">${requested ? 'They are still on the event. Approve (frees the spot and moves up standby) or decline on the GigStaffPro Dashboard.' : 'They have been taken off the event in GigStaffPro.'}</p>
 </div>`;
-  const text = [`${late ? 'LATE CANCELLATION. ' : ''}${workerName || 'A worker'} tapped "Can't make it"${when ? ` for a shift ${when.toLowerCase()}` : ''}.`, '', ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n');
+  const text = [`${requested ? 'CANCEL REQUEST. ' : late ? 'LATE CANCELLATION. ' : ''}${workerName || 'A worker'} tapped "Can't make it"${when ? ` for a shift ${when.toLowerCase()}` : ''}.`, '', ...rows.map(([k, v]) => `${k}: ${v}`)].join('\n');
   return { subject, html, text };
 }
 
@@ -137,10 +139,12 @@ export async function getAlertEmails(supabase) {
 }
 
 // Best-effort: never blocks the worker's cancel. Returns what happened.
-export async function recordAndAlert(supabase, { worker, event, position, reason, daysUntil, late, promoted }, { fetchImpl = fetch } = {}) {
+export async function recordAndAlert(supabase, { worker, event, position, reason, daysUntil, late, promoted, requested = false, assignmentId = null }, { fetchImpl = fetch } = {}) {
   const out = { logged: false, emailed: 0 };
   try {
     const { error } = await supabase.from('worker_cancellations').insert({
+      status: requested ? 'requested' : 'cancelled',
+      assignment_id: assignmentId,
       worker_id: worker?.id || null,
       event_id: event?.id || null,
       position: position || null,
@@ -162,7 +166,7 @@ export async function recordAndAlert(supabase, { worker, event, position, reason
     const { subject, html, text } = buildCancelAlert({
       workerName: worker?.name, workerPhone: worker?.phone,
       eventName: event?.name, eventDate: event?.date, eventTime: event?.time,
-      position, reason, daysUntil, late, promoted,
+      position, reason, daysUntil, late, promoted, requested,
     });
     const res = await fetchImpl('https://api.resend.com/emails', {
       method: 'POST',

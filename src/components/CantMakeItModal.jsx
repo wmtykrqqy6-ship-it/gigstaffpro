@@ -7,9 +7,10 @@ import { phoneHref } from '../utils/officePhoneFormat';
 import { cancelPolicy, MIN_REASON_LENGTH } from '../utils/workerCancel';
 
 // "Can't make it" (docs/WORKER_CANCELLATIONS.md): the worker cancels here
-// instead of texting whatever number they last heard from. The server frees
-// the spot, moves up standby, logs it and emails the office right away.
-export default function CantMakeItModal({ assignment, workerId, officePhone, onClose, onDone }) {
+// instead of texting whatever number they last heard from. 7+ days out the
+// server frees the spot and moves up standby. Inside 7 days it only sends the
+// office a cancel request (Dylan approves or declines); they stay on the shift.
+export default function CantMakeItModal({ assignment, workerId, officePhone, alreadyRequested = false, onClose, onDone }) {
   const [reason, setReason] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -51,11 +52,15 @@ export default function CantMakeItModal({ assignment, workerId, officePhone, onC
 
         {!allowed ? (
           <p className="text-sm text-gray-700">This shift has already happened.</p>
+        ) : alreadyRequested ? (
+          <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+            Your cancel request was sent. You're still on this shift until the office approves it. If it's urgent, call or text the office.
+          </p>
         ) : (
           <>
             {late && (
               <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg p-3">
-                This shift is {daysUntil === 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : `in ${daysUntil} days`}. Late cancellations are noted on your record, and the office is told right away.
+                This shift is {daysUntil === 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : `in ${daysUntil} days`}. Inside 7 days you can't cancel on your own: this sends the office a request. <strong>You're still on the shift until the office approves it.</strong>
               </p>
             )}
             <div>
@@ -77,7 +82,7 @@ export default function CantMakeItModal({ assignment, workerId, officePhone, onC
               disabled={sending}
               className="w-full bg-red-700 text-white py-3 rounded-lg font-semibold hover:bg-red-800 disabled:opacity-50"
             >
-              {sending ? 'Sending...' : 'Cancel my shift and tell the office'}
+              {sending ? 'Sending...' : late ? 'Send cancel request to the office' : 'Cancel my shift and tell the office'}
             </button>
           </>
         )}

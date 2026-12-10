@@ -261,12 +261,35 @@ async function handleCancelAssignment(supabase, { assignmentId, workerId, reason
     return { status: 400, body: { ok: false, error: 'This assignment is not currently confirmed' } };
   }
 
-  // "Can't make it" (docs/WORKER_CANCELLATIONS.md): allowed up to the event
-  // date; inside 7 days a reason is required and the cancel is logged late.
+  // "Can't make it" (docs/WORKER_CANCELLATIONS.md). 7+ days out: cancels.
+  // Inside 7 days: blocked; a reason is required and it becomes a request
+  // that an admin approves (frees the spot) or declines on the Dashboard.
   const daysUntil = daysUntilEvent(assignment.events?.date);
   const check = checkCancellation({ daysUntil, reason });
   if (!check.ok) {
     return { status: 400, body: { ok: false, error: check.error, needsReason: !!check.needsReason } };
+  }
+
+  let worker = { id: workerId };
+  try {
+    const { data } = await supabase.from('workers').select('id, name, phone').eq('id', workerId).maybeSingle();
+    if (data) worker = data;
+  } catch (_) {}
+  const event = assignment.events || { id: assignment.event_id };
+
+  if (check.requestOnly) {
+    // One open request per shift: a second tap doesn't email the office again.
+    const { data: open } = await supabase.from('worker_cancellations')
+      .select('id').eq('assignment_id', assignmentId).eq('status', 'requested').limit(1);
+    if (open?.length) return { status: 200, body: { ok: true, requested: true, alreadyRequested: true } };
+    const r = await recordAndAlert(supabase, {
+      worker, event, position: assignment.position, reason: check.reason,
+      daysUntil, late: true, requested: true, assignmentId,
+    });
+    if (!r.logged) {
+      return { status: 500, body: { ok: false, error: 'Could not send your request. Please call or text the office.' } };
+    }
+    return { status: 200, body: { ok: true, requested: true } };
   }
 
   const { error: deleteError } = await supabase.from('assignments').delete().eq('id', assignmentId);
@@ -289,22 +312,21 @@ async function handleCancelAssignment(supabase, { assignmentId, workerId, reason
   } catch (_) {}
 
   // Log it and email the office admins. Best-effort: the cancel is done.
-  let worker = { id: workerId };
-  try {
-    const { data } = await supabase.from('workers').select('id, name, phone').eq('id', workerId).maybeSingle();
-    if (data) worker = data;
-  } catch (_) {}
   await recordAndAlert(supabase, {
-    worker,
-    event: assignment.events || { id: assignment.event_id },
-    position: assignment.position,
-    reason: check.reason,
-    daysUntil,
-    late: check.late,
-    promoted,
+    worker, event, position: assignment.position, reason: check.reason,
+    daysUntil, late: false, promoted, assignmentId,
   });
 
-  return { status: 200, body: { ok: true, promoted, late: check.late } };
+  return { status: 200, body: { ok: true, promoted } };
+}
+
+// The worker's own open cancel requests, so the app can show "Request sent".
+async function handleListCancelRequests(supabase, { workerId }) {
+  if (!workerId) return { status: 400, body: { ok: false, error: 'workerId is required' } };
+  const { data, error } = await supabase.from('worker_cancellations')
+    .select('assignment_id').eq('worker_id', workerId).eq('status', 'requested');
+  if (error) return { status: 200, body: { ok: true, assignmentIds: [] } }; // SQL not run yet
+  return { status: 200, body: { ok: true, assignmentIds: (data || []).map(r => r.assignment_id).filter(Boolean) } };
 }
 
 async function handleLeaveStandby(supabase, { assignmentId, workerId }) {
@@ -601,6 +623,9 @@ export default async function handler(req, res) {
         break;
       case 'cancelAssignment':
         result = await handleCancelAssignment(supabase, params, req.headers.host);
+        break;
+      case 'listCancelRequests':
+        result = await handleListCancelRequests(supabase, params);
         break;
       case 'leaveStandby':
         result = await handleLeaveStandby(supabase, params);
