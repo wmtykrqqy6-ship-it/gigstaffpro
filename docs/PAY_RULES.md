@@ -1,7 +1,10 @@
 # Pay rules
 
-Business rules for how worker pay is calculated. Code: `calculatePay` in `src/App.jsx`,
-shared helpers in `src/utils/payHelpers.js`.
+Business rules for how worker pay is calculated. Code: one formula, `computePay()` in
+`src/utils/payHelpers.js` (with `travelPayFor()` and `paidHours()`). The Payment Calculator
+(`calculatePay` in `src/App.jsx`, which records pay) and every estimate (Available Events, worker
+invite cards, invite and re-invite emails) call it, so they always agree (2026-12-10; before that the
+formula was copied in four places, and two copies ignored flat-pay events).
 
 ## Base pay
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  normalizePositionKey, parseMinHoursRule, serializeMinHoursRule, minimumApplies, paidHours, defaultMinHoursPositions
+  normalizePositionKey, parseMinHoursRule, serializeMinHoursRule, minimumApplies, paidHours, defaultMinHoursPositions,
+  travelPayFor, computePay
 } from './payHelpers';
 
 const RULE = { hours: 3, positions: ['blackjack', 'craps', 'roulette', 'poker', "ultimate_hold'em", 'host'] };
@@ -60,5 +61,34 @@ describe('defaultMinHoursPositions', () => {
   it('everything except the crew roles', () => {
     const positions = [{ key: 'blackjack' }, { key: 'host' }, { key: 'set_up' }, { key: 'driver' }, { key: 'warehouse' }];
     expect(defaultMinHoursPositions(positions, new Set(['set_up', 'driver', 'warehouse']))).toEqual(['blackjack', 'host']);
+  });
+});
+
+describe('travelPayFor', () => {
+  const tiers = [{ min_miles: 0, max_miles: 24, pay_amount: 0 }, { min_miles: 25, max_miles: 49, pay_amount: 20 }, { min: 50, max: 99, amount: 40 }];
+  it('picks the tier the miles fall in', () => {
+    expect(travelPayFor(10, tiers)).toBe(0);
+    expect(travelPayFor(30, tiers)).toBe(20);
+    expect(travelPayFor(60, tiers)).toBe(40);
+    expect(travelPayFor(150, tiers)).toBe(0);
+    expect(travelPayFor(30, null)).toBe(0);
+  });
+});
+
+describe('computePay', () => {
+  const tiers = [{ min_miles: 25, max_miles: 49, pay_amount: 20 }];
+  it('hours x rate + travel + Lake Geneva, times holiday', () => {
+    expect(computePay({ hourlyRate: 40, hours: 3, miles: 30, isLakeGeneva: true, isHoliday: true, travelTiers: tiers, bonuses: {} }))
+      .toEqual({ basePay: 120, travelPay: 20, lakeGenevaBonus: 15, subtotal: 155, holidayMultiplier: 1.5, totalPay: 232.5 });
+  });
+  it('uses configured bonuses', () => {
+    const r = computePay({ hourlyRate: 40, hours: 3, isLakeGeneva: true, isHoliday: true, bonuses: { 'Lake Geneva': 25, 'Holiday Multiplier': 2 } });
+    expect(r.totalPay).toBe((120 + 25) * 2);
+  });
+  it('a flat amount replaces hours x rate, extras still apply', () => {
+    const r = computePay({ hourlyRate: 40, hours: 3, miles: 30, flatPayAmount: 150, travelTiers: tiers });
+    expect(r.basePay).toBe(150);
+    expect(r.totalPay).toBe(170);
+    expect(computePay({ hourlyRate: 40, hours: 3, flatPayAmount: 0 }).basePay).toBe(120);
   });
 });

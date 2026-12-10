@@ -51,3 +51,37 @@ export function paidHours(hours, rule, position, worker = null) {
 export function defaultMinHoursPositions(positions = [], excludedKeys = new Set()) {
   return positions.map(p => p.key).filter(k => k && !excludedKeys.has(k));
 }
+
+// ---------------------------------------------------------------------------
+// One pay formula (docs/PAY_RULES.md). The Payment Calculator (recorded pay)
+// and every estimate (Available Events, invite cards and emails) use it, so
+// they can't drift apart again (Dylan, 2026-12-10: "it has been a mess").
+export const DEFAULT_LAKE_GENEVA_BONUS = 15;
+export const DEFAULT_HOLIDAY_MULTIPLIER = 1.5;
+
+// Travel pay for a distance: the first mileage tier it falls in, else 0.
+export function travelPayFor(miles, travelTiers = []) {
+  const m = Number(miles) || 0;
+  for (const tier of travelTiers || []) {
+    const min = Number(tier.min_miles ?? tier.minMiles ?? tier.min ?? 0);
+    const max = Number(tier.max_miles ?? tier.maxMiles ?? tier.max ?? 0);
+    const amt = Number(tier.pay_amount ?? tier.payAmount ?? tier.amount ?? 0);
+    if (Number.isFinite(min) && Number.isFinite(max) && m >= min && m <= max) return amt;
+  }
+  return 0;
+}
+
+export const isFlatPayAmount = (flatPayAmount) => flatPayAmount != null && Number(flatPayAmount) > 0;
+
+// hours: the hours to pay (run them through paidHours() first).
+// A flat per-event amount replaces hours × rate; travel, Lake Geneva and
+// holiday still apply on top.
+export function computePay({ hourlyRate = 0, hours = 0, miles = 0, isLakeGeneva = false, isHoliday = false, flatPayAmount = null, travelTiers = [], bonuses = {} }) {
+  const basePay = isFlatPayAmount(flatPayAmount) ? Number(flatPayAmount) : (Number(hours) || 0) * (Number(hourlyRate) || 0);
+  const travelPay = travelPayFor(miles, travelTiers);
+  const lakeGenevaBonus = isLakeGeneva ? (bonuses?.['Lake Geneva'] || DEFAULT_LAKE_GENEVA_BONUS) : 0;
+  const subtotal = basePay + travelPay + lakeGenevaBonus;
+  const holidayMultiplier = isHoliday ? (bonuses?.['Holiday Multiplier'] || DEFAULT_HOLIDAY_MULTIPLIER) : 1.0;
+  const totalPay = subtotal * holidayMultiplier;
+  return { basePay, travelPay, lakeGenevaBonus, subtotal, holidayMultiplier, totalPay };
+}

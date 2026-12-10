@@ -5,7 +5,7 @@ import { getPositionLabel, getPositionKey, getPayRateKey, positionMatches, isAss
 import { Calendar, Clock, MapPin, Navigation, EyeOff, Eye } from 'lucide-react';
 import { useConfirm } from './ui/ConfirmDialog';
 import { useToast } from './ui/Toast';
-import { paidHours } from '../utils/payHelpers';
+import { paidHours, computePay } from '../utils/payHelpers';
 import { canSelfBookDuringWindow, localPriorityActive, localPriorityTimeLeft } from '../utils/localPriority';
 
 const AvailableEventsSection = ({ currentWorker, workers = [], events, assignments, rankAccessDays, timeFormat, paymentTrackingEnabled, eventPaymentSettings, payRates, travelTiers = [], bonuses = {}, locationPayRates = {}, locations = [], getEffectiveRate, minHoursRule = null, onReloadAssignments }) => {
@@ -632,21 +632,11 @@ const AvailableEventsSection = ({ currentWorker, workers = [], events, assignmen
 
                       // Minimum paid hours (e.g. a 2-hour event pays 3) for covered positions
                       const payHours = paidHours(numHours, minHoursRule, position, currentWorker);
-                      const basePay = isFlatPay ? event.flat_pay_amount : payHours * hourlyRate;
-
-                      let travelPay = 0;
-                      for (const tier of travelTiers) {
-                        const min = Number(tier.min_miles ?? tier.minMiles ?? 0);
-                        const max = Number(tier.max_miles ?? tier.maxMiles ?? 0);
-                        const amt = Number(tier.pay_amount ?? tier.payAmount ?? tier.amount ?? 0);
-                        if (numMiles >= min && numMiles <= max) { travelPay = amt; break; }
-                      }
-
-                      const lakeBonus = isLakeGeneva ? (bonuses['Lake Geneva'] || 15) : 0;
-                      const subtotal = basePay + travelPay + lakeBonus;
-                      const holidayMult = isHoliday ? (bonuses['Holiday Multiplier'] || 1.5) : 1.0;
-                      const total = subtotal * holidayMult;
-                      return { position, hourlyRate, payHours, travelPay, total: total.toFixed(0) };
+                      const pay = computePay({
+                        hourlyRate, hours: payHours, miles: numMiles, isLakeGeneva, isHoliday,
+                        flatPayAmount: isFlatPay ? event.flat_pay_amount : null, travelTiers, bonuses
+                      });
+                      return { position, hourlyRate, payHours, travelPay: pay.travelPay, total: pay.totalPay.toFixed(0) };
                     }).filter(Boolean);
 
                     if (payLines.length === 0) return null;

@@ -12,7 +12,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { sendAdminPush } from '../../utils/adminPush';
 import { useWorkerDistances } from '../../utils/useWorkerDistances';
 import { byDistance } from '../../utils/workerDistances';
-import { paidHours } from '../../utils/payHelpers';
+import { paidHours, computePay, isFlatPayAmount } from '../../utils/payHelpers';
 
 const fmtDate = (d) => {
   if (!d) return d;
@@ -91,9 +91,10 @@ export default function InviteWorkersModal({ open, event, workers, assignments, 
     const settings = eventPaymentSettings[eventId];
     if (!settings || !positionLabel) return null;
     const { hours, isLakeGeneva, isHoliday } = settings;
+    const flatPay = isFlatPayAmount(event?.flat_pay_amount) ? Number(event.flat_pay_amount) : null;
     // Minimum paid hours (e.g. a 2-hour event pays 3) for covered positions
     const numHours = paidHours(hours, minHoursRule, positionLabel, worker);
-    if (!numHours) return null;
+    if (!flatPay && !numHours) return null;
 
     // Hourly rate: worker's own home market, not the event's — traveling
     // to a different market doesn't change their base rate, only travel pay.
@@ -102,7 +103,7 @@ export default function InviteWorkersModal({ open, event, workers, assignments, 
     const hourlyRate = getEffectiveRate
       ? getEffectiveRate(positionLabel, worker?.home_location_id || null)
       : (payRates[rateKey] || payRates[positionLabel] || 0);
-    if (!hourlyRate) return null;
+    if (!flatPay && !hourlyRate) return null;
 
     // Travel miles priority: explicit workerMiles > same-location=0 > settings.miles
     let numMiles;
@@ -114,28 +115,15 @@ export default function InviteWorkersModal({ open, event, workers, assignments, 
       numMiles = Number(settings.miles) || 0;
     }
 
-    const basePay = numHours * hourlyRate;
-
-    let travelPay = 0;
-    for (const tier of travelTiers) {
-      const min = Number(tier.min_miles ?? tier.minMiles ?? 0);
-      const max = Number(tier.max_miles ?? tier.maxMiles ?? 0);
-      const amt = Number(tier.pay_amount ?? tier.payAmount ?? tier.amount ?? 0);
-      if (numMiles >= min && numMiles <= max) { travelPay = amt; break; }
-    }
-
-    const lakeGenevaBonus = isLakeGeneva ? (bonuses['Lake Geneva'] || 15) : 0;
-    const subtotal = basePay + travelPay + lakeGenevaBonus;
-    const holidayMult = isHoliday ? (bonuses['Holiday Multiplier'] || 1.5) : 1.0;
-    const total = subtotal * holidayMult;
+    const pay = computePay({ hourlyRate, hours: numHours, miles: numMiles, isLakeGeneva, isHoliday, flatPayAmount: flatPay, travelTiers, bonuses });
 
     return {
-      total: total.toFixed(0),
+      total: pay.totalPay.toFixed(0),
       breakdown: [
-        `${numHours} hrs × $${hourlyRate}/hr = $${basePay.toFixed(0)}`,
-        travelPay > 0 ? `+ $${travelPay} travel` : null,
-        lakeGenevaBonus > 0 ? `+ $${lakeGenevaBonus} Lake Geneva` : null,
-        isHoliday ? `× ${holidayMult} holiday` : null,
+        flatPay ? `$${flatPay.toFixed(0)} flat` : `${numHours} hrs × $${hourlyRate}/hr = $${pay.basePay.toFixed(0)}`,
+        pay.travelPay > 0 ? `+ $${pay.travelPay} travel` : null,
+        pay.lakeGenevaBonus > 0 ? `+ $${pay.lakeGenevaBonus} Lake Geneva` : null,
+        isHoliday ? `× ${pay.holidayMultiplier} holiday` : null,
       ].filter(Boolean).join(' • ')
     };
   };

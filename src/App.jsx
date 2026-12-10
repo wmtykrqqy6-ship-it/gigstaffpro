@@ -13,7 +13,6 @@ import {
 } from './utils/positionHelpers';
 import {
   RANK_ACCESS_DAYS,
-  PAYMENT,
   WORKER_COLUMNS
 } from './constants';
 import LoginScreen from './components/LoginScreen';
@@ -43,7 +42,7 @@ import MessagesView from './components/views/MessagesView';
 import WorkerPortalView from './components/views/WorkerPortalView';
 import PullSheetImportLauncher from './components/logistics/PullSheetImportLauncher';
 import { hasLogisticsRole, isWarehouseWorker } from './utils/logistics/dispatch';
-import { MIN_HOURS_SETTING_KEY, parseMinHoursRule } from './utils/payHelpers';
+import { MIN_HOURS_SETTING_KEY, parseMinHoursRule, computePay } from './utils/payHelpers';
 import { workerFetch } from './utils/workerApi';
 import MessageDetailModal from './components/MessageDetailModal';
 import Header from './components/Header';
@@ -676,42 +675,18 @@ setPayRates(ratesMap);
 
   // Payment calculation — locationId drives hourly rate, miles drives travel pay
   const calculatePay = (position, hours, miles, isLakeGeneva, isHoliday, locationId = null, flatPayAmount = null) => {
-
-    // Step 1: Calculate base pay — a flat per-event amount overrides the
-    // usual hours × position rate calculation when the event has one set.
-    const hourlyRate = getEffectiveRate(position, locationId);
-    const basePay = (flatPayAmount != null && flatPayAmount > 0) ? flatPayAmount : hours * hourlyRate;
-
-    // Step 2: Calculate travel pay
-let travelPay = 0;
-
-for (const tier of (travelTiers || [])) {
-  const min = Number(tier.min_miles ?? tier.minMiles ?? tier.min ?? 0);
-  const max = Number(tier.max_miles ?? tier.maxMiles ?? tier.max ?? 0);
-  const amt = Number(tier.pay_amount ?? tier.payAmount ?? tier.amount ?? 0);
-
-  if (Number.isFinite(min) && Number.isFinite(max) && miles >= min && miles <= max) {
-    travelPay = amt;
-    break;
-  }
-}
-    // Step 3: Add Lake Geneva bonus
-    const lakeGenevaBonus = isLakeGeneva ? (bonuses['Lake Geneva'] || PAYMENT.LAKE_GENEVA_BONUS) : 0;
-
-    // Step 4: Calculate subtotal
-    const subtotal = basePay + travelPay + lakeGenevaBonus;
-
-    // Step 5: Apply holiday multiplier
-    const holidayMultiplier = isHoliday ? (bonuses['Holiday Multiplier'] || PAYMENT.HOLIDAY_MULTIPLIER) : 1.0;
-    const totalPay = subtotal * holidayMultiplier;
-
+    const pay = computePay({
+      hourlyRate: getEffectiveRate(position, locationId),
+      hours, miles, isLakeGeneva, isHoliday, flatPayAmount, travelTiers, bonuses
+    });
+    const round2 = (n) => parseFloat(n.toFixed(2));
     return {
-      basePay: parseFloat(basePay.toFixed(2)),
-      travelPay: parseFloat(travelPay.toFixed(2)),
-      lakeGenevaBonus: parseFloat(lakeGenevaBonus.toFixed(2)),
-      subtotal: parseFloat(subtotal.toFixed(2)),
-      holidayMultiplier: parseFloat(holidayMultiplier.toFixed(2)),
-      totalPay: parseFloat(totalPay.toFixed(2))
+      basePay: round2(pay.basePay),
+      travelPay: round2(pay.travelPay),
+      lakeGenevaBonus: round2(pay.lakeGenevaBonus),
+      subtotal: round2(pay.subtotal),
+      holidayMultiplier: round2(pay.holidayMultiplier),
+      totalPay: round2(pay.totalPay)
     };
   };
 
