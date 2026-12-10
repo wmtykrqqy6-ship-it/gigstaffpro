@@ -24,7 +24,7 @@ Goodshuffle pull sheet PDFs as the data source (Goodshuffle has no API).
 | Field views: per-trip item lists, load sheet order, returns (pure, tested) | `src/utils/logistics/fieldViews.js` |
 | Crew check-off endpoint logic (tested) | `api/_lib/routeActions.js` (actions `routeCheck`, `routeStopStatus` in `api/worker-actions.js`) |
 | UI | `src/components/views/LogisticsView.jsx`, `src/components/logistics/*` |
-| Schema | `supabase/migrations/20260927120000_add_logistics_foundation.sql`, `20260928120000_add_logistics_dispatch.sql`, `20260929120000_add_logistics_field_views.sql`, `20260930120000_add_catalog_staffing.sql`, `20261001120000_add_solo_and_personal_vehicle_runs.sql`, `20261002120000_add_route_reminders_sent.sql`, `20261210130000_merge_catalog_into_price_items.sql` |
+| Schema | `supabase/migrations/20260927120000_add_logistics_foundation.sql`, `20260928120000_add_logistics_dispatch.sql`, `20260929120000_add_logistics_field_views.sql`, `20260930120000_add_catalog_staffing.sql`, `20261001120000_add_solo_and_personal_vehicle_runs.sql`, `20261002120000_add_route_reminders_sent.sql`, `20261210130000_merge_catalog_into_price_items.sql`, `20261210140000_drop_equipment_catalog.sql` |
 | Test fixtures (3 real pull sheets + their receipts) | `src/utils/logistics/__fixtures__/` |
 
 ## One equipment list (2026-12-10)
@@ -40,7 +40,7 @@ import, capacity and staffing code is unchanged. Logistics > Trucks now only edi
 Values that disagreed when the lists were merged, as Dylan decided them on 2026-12-10: 8 ft craps 1
 dealer; Casino War and Let It Ride are game tables with 1 dealer (the Catalog had them as decor);
 all bonus game tables take blackjack-size truck space; CASINO Marquee Letters are decor on the price
-list but take chairs' truck space. The old `equipment_catalog` table is kept, unused, as a backup.
+list but take chairs' truck space. The old `equipment_catalog` table was dropped the same day with Dylan's OK (`20261210140000_drop_equipment_catalog.sql`, which also has its 26 rows for an undo).
 
 ## Staffing from pull sheets
 
