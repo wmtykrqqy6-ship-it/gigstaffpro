@@ -6,6 +6,7 @@ import { getHostLabel, getHostLabelPlural } from '../../utils/hostLabelHelper';
 import { parseTimeToMinutes, timeRangesOverlap } from '../../utils/dateHelpers';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
+import { useWorkerDistances } from '../../utils/useWorkerDistances';
 
 const isLakeGenevaZip = (address) => {
   if (!address) return false;
@@ -36,9 +37,13 @@ export default function AssignWorkersModal({
   const [eventIsHoliday, setEventIsHoliday] = useState(false);
   const [milesAutoFilled, setMilesAutoFilled] = useState(false);
   const [milesLoading, setMilesLoading] = useState(false);
-  const [workerDistances, setWorkerDistances] = useState({}); // { workerId: miles }
-  const [distancesLoading, setDistancesLoading] = useState(false);
   const [sortByDistance, setSortByDistance] = useState(false);
+  // Miles from each worker's home address to this event (src/utils/workerDistances.js)
+  const { distances: workerDistances, loading: distancesLoading, error: distancesError } = useWorkerDistances(
+    open && sortByDistance,
+    (workers || []).filter(w => w.is_active !== false),
+    event?.address
+  );
   const [maxMiles, setMaxMiles] = useState('');
   const [expandedPositions, setExpandedPositions] = useState({});
   const [selectedHostId, setSelectedHostId] = useState(event?.host_worker_id || '');
@@ -459,6 +464,12 @@ export default function AssignWorkersModal({
                     {distancesLoading && <span className="text-xs text-gray-400 ml-1">loading...</span>}
                   </span>
                 </label>
+                {sortByDistance && !event.address && (
+                  <span className="text-xs text-orange-700">Add the event's address to sort by distance.</span>
+                )}
+                {sortByDistance && distancesError && (
+                  <span className="text-xs text-red-600">{distancesError}</span>
+                )}
                 {sortByDistance && (
                   <div className="flex items-center space-x-2">
                     <span className="text-sm text-gray-600">Max miles:</span>

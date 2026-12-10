@@ -40,6 +40,7 @@ Stack:
 - `docs/LOCAL_PRIORITY.md` — "Local crew first": new events open only to workers whose primary market is the event's for 48 hours, then to everyone.
 - `docs/TIME_CLOCK.md` — time clock for the delivery and warehouse crew: clock in/out in the worker portal, admin approval, pay through Payments.
 - `docs/WORKER_CANCELLATIONS.md` — "Can't make it": workers cancel in the app 7+ days out; inside 7 days it's a request an admin approves on the Dashboard; the office is emailed, and every worker email says to call or text the office phone (Settings > System).
+- `docs/SORT_BY_PROXIMITY.md` — "Sort by proximity" in Assign and Invite Workers: driving miles from each worker's home address to the event.
 - `docs/FEATURES.md` — the admin menu's 6 groups and Settings > Features (switch Sales/CRM, Logistics, Time Clock on or off).
 - Additional files will be added under `docs/` over time for product requirements and business rules — check that directory for relevant context before large changes.
 - This file governs *how* to work in the repo; the audit governs *what state the code is currently in*.
