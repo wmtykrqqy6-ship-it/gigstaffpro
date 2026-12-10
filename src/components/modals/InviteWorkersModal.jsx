@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'; 
-import { X, Send, Clock, CheckCircle, XCircle, Users, Star, Shield, AlertCircle, UserCheck, RefreshCw, Bell } from 'lucide-react';  
+import { X, Send, Clock, CheckCircle, XCircle, Users, Star, Shield, AlertCircle, UserCheck, RefreshCw, Bell, Navigation } from 'lucide-react';  
 import { supabase } from '../../supabaseClient';
 import { getPositionLabel, getPayRateKey, positionMatches, isAssignmentFilled } from '../../utils/positionHelpers';
 import { getHostLabel } from '../../utils/hostLabelHelper';
@@ -10,6 +10,8 @@ import { escapeHtml } from '../../../api/_lib/escapeHtml.js';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { sendAdminPush } from '../../utils/adminPush';
+import { useWorkerDistances } from '../../utils/useWorkerDistances';
+import { byDistance } from '../../utils/workerDistances';
 import { paidHours } from '../../utils/payHelpers';
 
 const fmtDate = (d) => {
@@ -48,6 +50,13 @@ export default function InviteWorkersModal({ open, event, workers, assignments, 
   const [confirmSend, setConfirmSend] = useState(null); // holds {workerIds, rank} when awaiting confirmation
   const [reInviting, setReInviting] = useState(null);
   const [nudging, setNudging] = useState(null); // invite id being nudged
+  // "Sort by proximity": closest to the event (from each worker's home address) first
+  const [sortByDistance, setSortByDistance] = useState(false);
+  const { distances: workerDistances, loading: distancesLoading, error: distancesError } = useWorkerDistances(
+    open && sortByDistance,
+    (workers || []).filter(w => w.is_active !== false),
+    event?.address
+  );
   const notify = useToast();
   const confirm = useConfirm();
 
@@ -166,7 +175,9 @@ export default function InviteWorkersModal({ open, event, workers, assignments, 
       if (!w.skills.some(skill => positionMatches(skill, selectedPosition))) return false;
       return true;
     })
-    .sort((a, b) => (b.reliability ?? 5) - (a.reliability ?? 5));
+    .sort(sortByDistance
+      ? byDistance(workerDistances, (a, b) => (b.reliability ?? 5) - (a.reliability ?? 5))
+      : (a, b) => (b.reliability ?? 5) - (a.reliability ?? 5));
 
   // Check if worker has a same-day booking conflict with this event
   const getWorkerConflicts = (workerId) => {
@@ -817,6 +828,28 @@ ${reInvitePayHtml}
                     </div>
                   </div>
 
+                  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
+                    <label className="flex items-center space-x-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={sortByDistance}
+                        onChange={(e) => setSortByDistance(e.target.checked)}
+                        className="rounded border-gray-300 text-red-900 focus:ring-red-500"
+                      />
+                      <span className="text-sm text-gray-700 flex items-center space-x-1">
+                        <Navigation size={14} className="text-gray-500" />
+                        <span>Sort by proximity</span>
+                        {distancesLoading && <span className="text-xs text-gray-400 ml-1">loading...</span>}
+                      </span>
+                    </label>
+                    {sortByDistance && !event.address && (
+                      <span className="text-xs text-orange-700">Add the event's address to sort by distance.</span>
+                    )}
+                    {sortByDistance && distancesError && (
+                      <span className="text-xs text-red-600">{distancesError}</span>
+                    )}
+                  </div>
+
                   {[1,2,3,4,5].filter(r => r === selectedRank).map(rank => {
                     const rankWorkers = workersByRank[rank] || [];
                     const allSelected = rankWorkers.length > 0 && rankWorkers.every(w => selectedWorkers.has(w.id));
@@ -876,6 +909,12 @@ ${reInvitePayHtml}
                                       <p className="text-xs text-gray-400 mt-0.5">{worker.total_gigs} gig{worker.total_gigs !== 1 ? 's' : ''}</p>
                                     )}
                                   </div>
+                                  {workerDistances[worker.id] != null && (
+                                    <span className="flex items-center space-x-0.5 text-xs text-gray-500 flex-shrink-0">
+                                      <Navigation size={11} className="text-gray-400" />
+                                      <span>{workerDistances[worker.id]} mi</span>
+                                    </span>
+                                  )}
                                   <span className={`flex items-center space-x-0.5 text-xs font-medium flex-shrink-0 ${reliabilityColor}`}>
                                     <Star size={11} className="fill-current" />
                                     <span>{reliability.toFixed(1)}</span>

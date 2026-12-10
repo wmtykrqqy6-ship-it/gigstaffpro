@@ -7,10 +7,43 @@
 // CORS can't do anyway since it's a browser-only mechanism.
 import { createRateLimiter, getClientIp } from './_lib/rateLimit.js';
 import { geocodeAddress } from './_lib/geocode.js';
+import { verifyAdminRequest } from './_lib/verifyAdmin.js';
+import { parseBatchRequest, matrixUrl, milesFromMatrix } from './_lib/distanceMatrix.js';
 
 const isRateLimited = createRateLimiter(30, 60 * 1000);
+const isBatchRateLimited = createRateLimiter(40, 60 * 1000);
+
+// POST { origins: [...], destination }: driving miles from each worker's home
+// address to an event, for "Sort by proximity" (Assign / Invite Workers).
+// Admins only, since one call is up to 25 billed lookups.
+async function handleBatch(req, res) {
+  const ip = getClientIp(req);
+  if (isBatchRateLimited(ip)) {
+    return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+  }
+  const adminCheck = await verifyAdminRequest(req);
+  if (!adminCheck.ok) return res.status(adminCheck.status).json({ error: adminCheck.error });
+  const parsed = parseBatchRequest(req.body);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+  if (!apiKey) return res.status(500).json({ error: 'Google Maps API key not configured' });
+  try {
+    const response = await fetch(matrixUrl(parsed.origins, parsed.destination, apiKey));
+    const data = await response.json();
+    if (data.status !== 'OK') {
+      console.error('get-distance batch: Maps API error:', data.status);
+      return res.status(400).json({ error: 'Could not calculate distances' });
+    }
+    return res.status(200).json({ miles: milesFromMatrix(data, parsed.origins.length) });
+  } catch (err) {
+    console.error('get-distance batch error:', err);
+    return res.status(500).json({ error: 'Could not calculate distances' });
+  }
+}
 
 export default async function handler(req, res) {
+  if (req.method === 'POST') return handleBatch(req, res);
+
   const ip = getClientIp(req);
   if (isRateLimited(ip)) {
     return res.status(429).json({ error: 'Too many requests. Please try again later.' });
