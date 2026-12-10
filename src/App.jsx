@@ -33,6 +33,7 @@ import EditEventModal from './components/modals/EditEventModal';
 import AssignWorkersModal from './components/modals/AssignWorkersModal';
 import PaymentCalculatorModal from './components/modals/PaymentCalculatorModal';
 import DashboardView from './components/views/DashboardView';
+import CancelRequestsCard from './components/CancelRequestsCard';
 import ApplicationsView from './components/views/ApplicationsView';
 import ReportsView from './components/views/ReportsView';
 import SettingsView from './components/views/SettingsView';
@@ -562,8 +563,10 @@ const handleSaveWorker = async (formData) => {
 
       loadAssignments();
       triggerStandbyPromotion(removed);
+      return true;
     } catch (error) {
       notify('Error removing assignment: ' + error.message);
+      return false;
     }
   };
 
@@ -1365,6 +1368,8 @@ setAppPositions(storedPositions);
     // Admin views
     if (currentView === 'dashboard') {
       return (
+        <div className="space-y-6">
+        <CancelRequestsCard workers={workers} events={events} assignments={assignments} onApprove={handleUnassignWorker} />
         <DashboardView
           events={events}
           workers={workers}
@@ -1380,6 +1385,7 @@ setAppPositions(storedPositions);
             setShowAssignModal(true);
           }}
         />
+        </div>
       );
     }
     if (currentView === 'staff') {

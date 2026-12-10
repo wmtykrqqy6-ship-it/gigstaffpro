@@ -41,12 +41,13 @@ describe('office phone', () => {
 
 describe('checkCancellation', () => {
   it('allows early cancels without a reason', () => {
-    expect(checkCancellation({ daysUntil: 10, reason: '' })).toEqual({ ok: true, late: false, reason: '' });
+    expect(checkCancellation({ daysUntil: 10, reason: '' })).toEqual({ ok: true, late: false, requestOnly: false, reason: '' });
   });
-  it('allows late cancels only with a reason', () => {
+  it('turns late cancels into requests, which need a reason', () => {
     expect(checkCancellation({ daysUntil: 2, reason: ' ' })).toMatchObject({ ok: false, needsReason: true });
-    expect(checkCancellation({ daysUntil: 0, reason: 'Sick' })).toEqual({ ok: true, late: true, reason: 'Sick' });
-    expect(checkCancellation({ daysUntil: 6, reason: 'Car broke' })).toMatchObject({ ok: true, late: true });
+    expect(checkCancellation({ daysUntil: 0, reason: 'Sick' })).toEqual({ ok: true, late: true, requestOnly: true, reason: 'Sick' });
+    expect(checkCancellation({ daysUntil: 6, reason: 'Car broke' })).toMatchObject({ ok: true, requestOnly: true });
+    expect(checkCancellation({ daysUntil: 7, reason: '' })).toMatchObject({ ok: true, requestOnly: false });
   });
   it('refuses after the event and over-long reasons', () => {
     expect(checkCancellation({ daysUntil: -1, reason: 'x y z' }).ok).toBe(false);
@@ -71,6 +72,13 @@ describe('cancel alert', () => {
     expect(a.text).toContain('Now open');
   });
 
+  it('a request says they are still on the shift', () => {
+    const a = buildCancelAlert({ workerName: 'Jo', eventName: 'Gala', daysUntil: 2, late: true, requested: true, reason: 'Sick' });
+    expect(a.subject).toBe('⚠️ Cancel request: Jo can\'t make Gala (in 2 days)');
+    expect(a.text).toContain('Still on the shift until you approve');
+    expect(a.text).not.toContain('Now open');
+  });
+
   it('logs the cancel and emails the full admins only', async () => {
     const inserted = [];
     const sb = {
@@ -88,13 +96,13 @@ describe('cancel alert', () => {
     try {
       const r = await recordAndAlert(sb, {
         worker: { id: 'w1', name: 'Jo' }, event: { id: 'e1', name: 'Gala' }, position: 'dealer',
-        reason: 'Sick', daysUntil: 2, late: true, promoted: 'Sam'
+        reason: 'Sick', daysUntil: 2, late: true, requested: true, assignmentId: 'as1'
       }, { fetchImpl: async (url, opts) => { sent.push(JSON.parse(opts.body)); return { ok: true }; } });
       expect(r).toEqual({ logged: true, emailed: 1 });
     } finally {
       process.env.RESEND_API_KEY = old;
     }
-    expect(inserted[0]).toEqual(['worker_cancellations', { worker_id: 'w1', event_id: 'e1', position: 'dealer', reason: 'Sick', days_before: 2, late: true, promoted: 'Sam' }]);
+    expect(inserted[0]).toEqual(['worker_cancellations', { status: 'requested', assignment_id: 'as1', worker_id: 'w1', event_id: 'e1', position: 'dealer', reason: 'Sick', days_before: 2, late: true, promoted: null }]);
     expect(sent[0].to).toEqual(['u-a1@example.com']);
   });
 });

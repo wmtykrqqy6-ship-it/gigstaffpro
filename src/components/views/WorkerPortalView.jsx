@@ -175,6 +175,20 @@ export default function WorkerPortalView({  loggedInWorker,
     const [cantMakeIt, setCantMakeIt] = useState(null); // assignment being cancelled
     const [officePhone, setOfficePhone] = useState(DEFAULT_OFFICE_PHONE);
     React.useEffect(() => { loadOfficePhone().then(setOfficePhone); }, []);
+    // Shifts with an open cancel request (inside 7 days, waiting on the office)
+    const [cancelRequested, setCancelRequested] = useState(new Set());
+    const loadCancelRequests = React.useCallback(async () => {
+      try {
+        const res = await workerFetch({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'listCancelRequests', workerId: currentWorker.id })
+        });
+        const r = await res.json();
+        if (r?.ok) setCancelRequested(new Set(r.assignmentIds || []));
+      } catch { /* not critical */ }
+    }, [currentWorker.id]);
+    React.useEffect(() => { loadCancelRequests(); }, [loadCancelRequests]);
     const [showReportModal, setShowReportModal] = useState(false);
     const [reportEvent, setReportEvent] = useState(null);
     const [submittedReportEventIds, setSubmittedReportEventIds] = useState(new Set());
@@ -563,11 +577,17 @@ export default function WorkerPortalView({  loggedInWorker,
             assignment={cantMakeIt}
             workerId={currentWorker.id}
             officePhone={officePhone}
+            alreadyRequested={cancelRequested.has(cantMakeIt.id)}
             onClose={() => setCantMakeIt(null)}
             onDone={(result) => {
               setCantMakeIt(null);
-              onReloadAssignments();
-              notify(`✓ You're off this shift and the office has been told.${result?.late ? ` If it's urgent, also call ${officePhone}.` : ''}`);
+              if (result?.requested) {
+                loadCancelRequests();
+                notify(`✓ Cancel request sent. You're still on this shift until the office approves it. If it's urgent, call or text ${officePhone}.`);
+              } else {
+                onReloadAssignments();
+                notify('✓ You\'re off this shift and the office has been told.');
+              }
             }}
           />
         )}
@@ -1470,7 +1490,7 @@ export default function WorkerPortalView({  loggedInWorker,
                           className="text-red-600 hover:text-red-800 text-sm font-medium flex items-center space-x-1"
                         >
                           <XCircle size={16} />
-                          <span>Can't make it</span>
+                          <span>{cancelRequested.has(assignment.id) ? 'Cancel requested' : "Can't make it"}</span>
                         </button>
                       )}
                       <div className="text-xs text-gray-500">
@@ -1797,7 +1817,7 @@ export default function WorkerPortalView({  loggedInWorker,
                               className="text-red-600 hover:text-red-800 text-sm font-medium flex items-center space-x-1"
                             >
                               <XCircle size={16} />
-                              <span>Can't make it</span>
+                              <span>{cancelRequested.has(assignment.id) ? 'Cancel requested' : "Can't make it"}</span>
                             </button>
                           )}
                           <div className="text-xs text-gray-500">
