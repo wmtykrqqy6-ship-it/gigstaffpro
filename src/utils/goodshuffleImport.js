@@ -11,6 +11,7 @@
 // and the access log apply as for any other change.
 
 import { normalizeClientName } from './clientMatch';
+import { clockTime } from './availability';
 
 export const SIGNED_STATUSES = ['Contract Signed', 'Unsigned Changes'];
 
@@ -173,10 +174,31 @@ export function fillMissingClientFields(client, g) {
   return patch;
 }
 
-// goodshuffle_projects row.
+// Item list from the import file: [{ name, qty }], or null when the file
+// has none for this project.
+export function projectItems(items) {
+  if (!Array.isArray(items)) return null;
+  return items
+    .map(i => ({ name: String(i?.name || '').trim(), qty: Math.max(0, Number(i?.qty) || 0) }))
+    .filter(i => i.name && i.qty > 0);
+}
+
+// goodshuffle_projects row. Times and item lists (SQL 20261211120000) are
+// only sent when the import file has them, so older files still import
+// and never wipe item lists already saved.
 export function projectRow(p, clientId) {
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const extra = {};
+  if (Array.isArray(p.items)) {
+    extra.items = projectItems(p.items);
+    extra.items_read_at = p.items_read_at || new Date().toISOString();
+  }
+  if ('start_time' in p || 'end_time' in p) {
+    extra.start_time = clockTime(p.start_time);
+    extra.end_time = clockTime(p.end_time);
+  }
   return {
+    ...extra,
     project_id: String(p.project_id),
     client_id: clientId,
     status: p.status || null,

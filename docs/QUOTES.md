@@ -138,12 +138,27 @@ Build order (one PR and one SQL file each):
   after the end. Events in the app use the same defaults. Logic:
   `src/utils/availability.js`; panel: `src/components/quotes/AvailabilityPanel.jsx`.
 - Counted: events (not cancelled/archived) with an imported pull sheet
-  (`event_equipment`) and accepted quotes, on the day before through the day
-  after. Sent quotes show as "pending" and don't hold tables. Warns, never
-  blocks.
-- Gap: future bookings that exist only in Goodshuffle (about 222 projects
-  from the Phase 1 import, which has no item lists) aren't counted until
-  their pull sheets are imported or their items are backfilled.
+  (`event_equipment`), accepted quotes, and bookings that exist only in
+  Goodshuffle, on the day before through the day after. Sent quotes (ours
+  and Goodshuffle's "Quote Sent") show as "pending" and don't hold tables.
+  Warns, never blocks.
+- Goodshuffle-only bookings (migration
+  `20261211120000_add_goodshuffle_project_items.sql`): `goodshuffle_projects`
+  gets `start_time`, `end_time`, `items` ([{ name, qty }], package contents
+  as their own items) and `items_read_at`. Signed projects ("Contract
+  Signed", "Unsigned Changes") with an item list hold tables, matched to
+  pools by `match_names` like pull sheets. A project is skipped when a
+  GigStaffPro event with an imported pull sheet has the same project number
+  (`events.goodshuffle_invoice`), so it is never counted twice. No start
+  time: holds the whole day. No item list: listed under the panel as "Check
+  Goodshuffle" and not counted. Logic: `goodshuffleBookings()` in
+  `src/utils/availability.js`.
+- Item lists are filled by Clients > Import from Goodshuffle from an import
+  file whose projects carry `items` / `start_time` / `end_time` (format 1
+  plus those fields). Files without them still import and never wipe saved
+  item lists. The Nov 23 import had no item lists; Goodshuffle keeps taking
+  bookings until it is switched off, so the file needs re-reading from
+  Goodshuffle now and then until then.
 
 ## Sending and the client's page (step 5)
 
