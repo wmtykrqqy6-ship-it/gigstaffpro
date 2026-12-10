@@ -1,5 +1,5 @@
-// Server copy of src/utils/quotePricing.js (api/ functions aren't bundled by Vite).
-// Keep the two files identical below this line; api/_lib/pricingCopies.test.js checks.
+// Shared by the app (src/) and the server (api/): Vite bundles it for the
+// browser and Vercel loads it for the quote page, so there is one copy.
 // Quote pricing (CRM Phase 2 step 2, docs/QUOTES.md). Pure functions: the
 // quote builder uses them in the browser, and the client's quote page will
 // use the same rules on the server.

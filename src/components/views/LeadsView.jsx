@@ -8,10 +8,10 @@ import {
   LEAD_STAGES, LOST_REASONS, stageLabel, countByStage, sortLeads, stagePatch,
   clientFromLead, emptyLeadForm, leadFromForm, followupStatus, contactPatch
 } from '../../utils/leads';
-import { CLIENT_EMAILS_KEY, normalizeClientEmailSettings } from '../../utils/clientEmailSettings';
+import { CLIENT_EMAILS_KEY, normalizeClientEmailSettings } from '../../../api/_lib/clientEmailSettings.js';
 import EmailHistory from '../messages/EmailHistory';
 import QuoteBuilder from '../quotes/QuoteBuilder';
-import { summarizePayments, paymentStatusLabel } from '../../utils/quotePayments';
+import { summarizePayments, paymentStatusLabel } from '../../../api/_lib/quotePayments.js';
 
 const AUTO_EMAIL_KINDS = ['followup', 'thankyou', 'upsell', 'prep', 'review', 'balance', 'late_alert'];
 const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm';

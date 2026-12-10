@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { escapeHtml } from './escapeHtml';
+import { escapeHtml } from './escapeHtml.js';
 
 // escapeHtml protects every outbound email against a crafted worker/event
 // name rendering as live HTML in a recipient's inbox (a stored-XSS-style

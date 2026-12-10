@@ -7,7 +7,7 @@ import { isMissingSchemaError, formatEventDate } from '../../utils/clientRecords
 import {
   PAYMENT_KINDS, PAYMENT_METHODS, kindLabel, methodLabel, summarizePayments,
   paymentStatusLabel, suggestPayment, validatePayment, centralToday, formatMoney
-} from '../../utils/quotePayments';
+} from '../../../api/_lib/quotePayments.js';
 
 // Payments on a booked quote (CRM Phase 3, docs/PAYMENTS.md): what's been
 // paid and owed, and "Record payment" for checks, cash and phone payments.

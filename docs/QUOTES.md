@@ -69,7 +69,7 @@ Build order (one PR and one SQL file each):
   descriptions on his Goodshuffle contract. Re-running the file only adds
   missing rows.
 - Screen: Settings > Prices (`src/components/settings/PricesSettingsTab.jsx`),
-  logic in `src/utils/priceList.js`. Deleting an item doesn't change quotes
+  logic in `api/_lib/priceList.js`. Deleting an item doesn't change quotes
   already sent (quotes will copy each line's name and price).
 - Still blank (priced on each quote until Dylan sets them): decorations,
   custom chips, poker tournament, Night at the Races, magician.
@@ -90,7 +90,7 @@ Build order (one PR and one SQL file each):
   ticks Fundraiser when the client's type is fundraiser, and looks up driving
   miles from the market's warehouse address (Settings > Locations) with
   `/api/get-distance`.
-- Rules (`src/utils/quotePricing.js`, tested against the Goodshuffle sample
+- Rules (`api/_lib/quotePricing.js`, tested against the Goodshuffle sample
   contract: 3 blackjack, 10 ft craps, roulette, money wheel + delivery at 5%
   = $3,071.25): delivery `setup_fee` (or `setup_fee_far` past 30 miles) when
   there are tables; `travel_per_dealer` x dealers past 30 miles; extra hours
@@ -154,9 +154,9 @@ Build order (one PR and one SQL file each):
 - **Send** (builder: "Send to client"): saves, then calls the admin action
   `quote-send` on `api/send-email.js` (email rate limit applies). The server
   (`api/_lib/quotePage.js` `handleQuoteSend`) re-prices the saved lines with
-  the current price list using server copies of the pricing code
-  (`api/_lib/priceList.js`, `quotePricing.js`, `quoteTerms.js`; a test keeps
-  them identical to `src/utils/`), freezes `sent_snapshot`, keeps or makes
+  the current price list using the same pricing code the builder uses
+  (`api/_lib/priceList.js`, `quotePricing.js`, `quoteTerms.js`; one copy,
+  imported by both the app and the server), freezes `sent_snapshot`, keeps or makes
   the link code, emails the lead's address (only that address) from
   sales@ with the rep's signature and logo, saves the email in Messages, and
   moves a New lead to Quoted (starting the follow-up clock). Sending again
@@ -191,7 +191,7 @@ Build order (one PR and one SQL file each):
     or the quote isn't "sent".
 - **Quote terms**: Settings > Prices > Quote terms, stored in the settings
   row `quote_settings` (`terms`; empty = the standard terms from the
-  Goodshuffle contract in `src/utils/quoteTerms.js`). The check mailing
+  Goodshuffle contract in `api/_lib/quoteTerms.js`). The check mailing
   address from the Goodshuffle contract is left out on purpose (the repo is
   public); add it to the terms in Settings if wanted.
 - **Link domain**: links use `https://www.gigstaffpro.com/q/...` unless

@@ -1,5 +1,5 @@
-// Server copy of src/utils/priceList.js (api/ functions aren't bundled by Vite).
-// Keep the two files identical below this line; api/_lib/pricingCopies.test.js checks.
+// Shared by the app (src/) and the server (api/): Vite bundles it for the
+// browser and Vercel loads it for the quote page, so there is one copy.
 // Price list (CRM Phase 2 step 1, docs/QUOTES.md). Rows come from
 // public.price_items (admin-only), edited in Settings > Prices.
 

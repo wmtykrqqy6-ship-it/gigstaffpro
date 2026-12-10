@@ -1,5 +1,5 @@
-// Server copy of src/utils/quoteTerms.js (api/ functions aren't bundled by Vite).
-// Keep the two files identical below this line; api/_lib/pricingCopies.test.js checks.
+// Shared by the app (src/) and the server (api/): Vite bundles it for the
+// browser and Vercel loads it for the quote page, so there is one copy.
 // Standard quote terms (CRM Phase 2, docs/QUOTES.md).
 // From Dylan's Goodshuffle contract (balance due wording: "7 days", Dylan
 // 2026-11-26). Editable in Settings > Prices > Quote terms.

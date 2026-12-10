@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   partyHours, balanceDueDate, toTime24, formatTime12, lineFromItem, customLine, countTablesAndDealers, autoLines, priceQuote, cleanLines, suggestPackage
-} from './quotePricing';
+} from './quotePricing.js';
 
 const items = [
   { key: 'blackjack', category: 'table', name: 'Blackjack Table', unit: 'table', price: 325, dealers: 1, taxable: true },

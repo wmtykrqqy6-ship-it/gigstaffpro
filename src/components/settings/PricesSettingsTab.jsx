@@ -9,7 +9,7 @@ import StockPoolsCard from './StockPoolsCard';
 import QuoteTermsCard from './QuoteTermsCard';
 import {
   PRICE_CATEGORIES, PRICE_UNITS, BONUS_KEY, formatPrice, unitLabel, packageSummary, validatePriceItem, groupPriceItems
-} from '../../utils/priceList';
+} from '../../../api/_lib/priceList.js';
 import { SIZE_CLASSES, SIZE_CLASS_LABELS } from '../../utils/logistics/catalog';
 
 const input = 'w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm';

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatPrice, makeItemKey, normalizeContents, packageSummary, validatePriceItem, groupPriceItems, unitLabel, parseGoodshuffleNames, QUOTE_CATEGORIES, PRICE_CATEGORIES } from './priceList';
+import { formatPrice, makeItemKey, normalizeContents, packageSummary, validatePriceItem, groupPriceItems, unitLabel, parseGoodshuffleNames, QUOTE_CATEGORIES, PRICE_CATEGORIES } from './priceList.js';
 
 describe('price list', () => {
   it('formats prices', () => {

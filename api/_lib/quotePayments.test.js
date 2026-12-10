@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarizePayments, paymentStatusLabel, suggestPayment, validatePayment, centralToday } from './quotePayments';
+import { summarizePayments, paymentStatusLabel, suggestPayment, validatePayment, centralToday } from './quotePayments.js';
 
 const quote = { id: 'q1', status: 'accepted', total: 3071.25, deposit: 1535.63, event_date: '2027-03-20', accepted_at: '2027-01-10T18:00:00Z' };
 const pay = (kind, amount, extra = {}) => ({ kind, amount, status: 'paid', ...extra });
