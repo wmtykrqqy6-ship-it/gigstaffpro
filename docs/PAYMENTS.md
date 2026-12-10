@@ -49,7 +49,7 @@ e-signing are in `docs/QUOTES.md`.
   payment they typed in; online payments can't be deleted from here.
 - Lead cards show the payment status on each booked quote's chip: deposit
   due, deposit paid, paid in full, or deposit late / balance late (red).
-- Rules (`src/utils/quotePayments.js`, tested): paid = paid deposits,
+- Rules (`api/_lib/quotePayments.js`, tested): paid = paid deposits,
   balances and extras minus refunds; tips are counted separately and never
   reduce what's owed; pending and failed payments don't count. The deposit
   is late 3 days after signing; the balance is late after its due date

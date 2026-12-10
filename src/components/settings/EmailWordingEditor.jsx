@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { TEMPLATE_VARS, MAX_SUBJECT, MAX_MESSAGE, templateValues, fillSubject, renderMessageHtml, addDays } from '../../utils/clientEmailSettings';
+import { TEMPLATE_VARS, MAX_SUBJECT, MAX_MESSAGE, templateValues, fillSubject, renderMessageHtml, addDays } from '../../../api/_lib/clientEmailSettings.js';
 
 const inputClass = 'px-2 py-1 border border-gray-300 rounded-md text-sm';
 const SAMPLE_PHONE = '(262) 549-3559';

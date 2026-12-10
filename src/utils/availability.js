@@ -10,7 +10,7 @@
 // event_equipment) and accepted quotes; sent quotes are shown as "pending"
 // and don't hold tables.
 
-import { BONUS_KEY, normalizeContents } from './priceList.js';
+import { BONUS_KEY, normalizeContents } from '../../api/_lib/priceList.js';
 
 export const DEFAULT_SETUP_MINUTES = 120;
 export const DEFAULT_PICKUP_MINUTES = 60;

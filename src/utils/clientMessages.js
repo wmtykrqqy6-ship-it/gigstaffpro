@@ -47,10 +47,6 @@ export function groupConversations(messages) {
   return out.sort((a, b) => time(b.last) - time(a.last));
 }
 
-export function unreadCount(messages) {
-  return (messages || []).filter(m => m?.direction === 'in' && !m.read_at).length;
-}
-
 // "Re: <last subject>" without stacking "Re: Re:".
 export function replySubject(conversation) {
   const last = [...(conversation?.messages || [])].reverse().find(m => m.subject);

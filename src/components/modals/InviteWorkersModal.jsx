@@ -6,7 +6,7 @@ import { getHostLabel } from '../../utils/hostLabelHelper';
 import { RELIABILITY_THRESHOLDS } from '../../utils/reliabilityHelpers';
 import { renderEmailShell } from '../../utils/emailShell.js';
 import { loadOfficePhone } from '../../utils/officePhone';
-import { escapeHtml } from '../../utils/escapeHtml.js';
+import { escapeHtml } from '../../../api/_lib/escapeHtml.js';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { sendAdminPush } from '../../utils/adminPush';

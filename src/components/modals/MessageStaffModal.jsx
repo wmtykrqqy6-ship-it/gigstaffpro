@@ -3,7 +3,7 @@ import { X, Send } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { renderEmailShell } from '../../utils/emailShell';
 import { loadOfficePhone } from '../../utils/officePhone';
-import { escapeHtml } from '../../utils/escapeHtml';
+import { escapeHtml } from '../../../api/_lib/escapeHtml.js';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { sendAdminPush, loadPushStatus } from '../../utils/adminPush';

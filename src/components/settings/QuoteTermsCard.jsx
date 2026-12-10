@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
 import { useToast } from '../ui/Toast';
-import { DEFAULT_TERMS, QUOTE_SETTINGS_KEY } from '../../utils/quoteTerms';
+import { DEFAULT_TERMS, QUOTE_SETTINGS_KEY } from '../../../api/_lib/quoteTerms.js';
 
 const parse = (v) => {
   let x = v;

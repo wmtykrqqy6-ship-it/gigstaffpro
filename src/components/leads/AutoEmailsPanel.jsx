@@ -3,7 +3,7 @@ import { Clock, ChevronDown, ChevronUp, Save, Plus, Trash2, PenLine } from 'luci
 import { supabase } from '../../supabaseClient';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
-import { CLIENT_EMAILS_KEY, CLIENT_EMAIL_DEFAULTS, normalizeClientEmailSettings, DEFAULT_WORDING, CUSTOM_TRIGGERS, MAX_CUSTOM_EMAILS, MAX_NAME, newCustomEmailId } from '../../utils/clientEmailSettings';
+import { CLIENT_EMAILS_KEY, CLIENT_EMAIL_DEFAULTS, normalizeClientEmailSettings, DEFAULT_WORDING, CUSTOM_TRIGGERS, MAX_CUSTOM_EMAILS, MAX_NAME, newCustomEmailId } from '../../../api/_lib/clientEmailSettings.js';
 import EmailWordingEditor from '../settings/EmailWordingEditor';
 
 // Automatic client emails (docs/CRM.md): on/off and timing for each, saved as

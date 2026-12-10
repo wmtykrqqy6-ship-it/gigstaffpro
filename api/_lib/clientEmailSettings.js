@@ -3,8 +3,7 @@
 // CLIENT_EMAILS_KEY and edited in Settings > Email. Everything is off until an
 // admin turns it on.
 //
-// src/utils/clientEmailSettings.js is the same file for the app (api/ isn't
-// bundled through Vite); keep the two in step.
+// The app (src/) imports this same file, so there is one copy.
 
 export const CLIENT_EMAILS_KEY = 'client_emails';
 

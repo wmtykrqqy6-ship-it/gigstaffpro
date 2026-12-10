@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupConversations, unreadCount, replySubject, preview, matchesFilter, kindLabel, isMine, senderName, splitDeleted, folderUnread } from './clientMessages';
+import { groupConversations, replySubject, preview, matchesFilter, kindLabel, isMine, senderName, splitDeleted, folderUnread } from './clientMessages';
 
 const m = (over) => ({ id: Math.random().toString(36), direction: 'in', contact_email: 'pat@example.com', created_at: '2026-12-01T10:00:00Z', ...over });
 
@@ -15,10 +15,6 @@ describe('client messages', () => {
     expect(c[1].messages[0].subject).toBe('Quote');
     expect(c[1]).toMatchObject({ name: 'Pat Smith', unread: 1, leadId: 'L1', matched: true });
     expect(c[0].matched).toBe(false);
-  });
-
-  it('counts unread incoming only', () => {
-    expect(unreadCount([m({}), m({ read_at: 'x' }), m({ direction: 'out' })])).toBe(1);
   });
 
   it('builds a reply subject', () => {

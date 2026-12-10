@@ -1,5 +1,5 @@
-// Server copy of src/utils/quotePayments.js (api/ functions aren't bundled by Vite).
-// Keep the two files identical below this line; api/_lib/pricingCopies.test.js checks.
+// Shared by the app (src/) and the server (api/): Vite bundles it for the
+// browser and Vercel loads it for the quote page, so there is one copy.
 // Payments on booked quotes (CRM Phase 3, docs/PAYMENTS.md).
 // Pure helpers: what's been paid, what's owed, and whether the deposit and
 // balance are on time. Rows come from public.quote_payments.

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { DollarSign, CheckCircle, Clock, Download, AlertCircle, Gift } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
-import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
+import { parseDateSafe } from '../../utils/dateHelpers';
 import { getPositionLabel } from '../../utils/positionHelpers';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';

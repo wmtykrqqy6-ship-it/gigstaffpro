@@ -4,10 +4,10 @@ import { supabase } from '../../supabaseClient';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { isMissingSchemaError } from '../../utils/clientRecords';
-import { QUOTE_CATEGORIES, formatPrice, unitLabel, packageSummary } from '../../utils/priceList';
+import { QUOTE_CATEGORIES, formatPrice, unitLabel, packageSummary } from '../../../api/_lib/priceList.js';
 import {
   AUTO_RULES, TRAVEL_FREE_MILES, priceQuote, partyHours, lineFromItem, customLine, cleanLines, suggestPackage, toTime24
-} from '../../utils/quotePricing';
+} from '../../../api/_lib/quotePricing.js';
 import { findTaxArea, formatRate, sortTaxAreas } from '../../utils/salesTax';
 import { DEFAULT_SETUP_MINUTES, DEFAULT_PICKUP_MINUTES } from '../../utils/availability';
 import AvailabilityPanel from './AvailabilityPanel';
@@ -50,7 +50,7 @@ function fromLead(lead) {
 // Quote builder (CRM Phase 2 step 2, docs/QUOTES.md). Opens from a lead.
 // Lines come from the price list (Settings > Prices); delivery, travel,
 // extra hours and the fundraiser discount are added by the rules in
-// src/utils/quotePricing.js. Saves to public.quotes (admin-only).
+// api/_lib/quotePricing.js. Saves to public.quotes (admin-only).
 export default function QuoteBuilder({ lead, quote, onClose, onSaved, onPaymentsChange }) {
   const notify = useToast();
   const confirm = useConfirm();

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  clockPositions, canUseTimeClock, hoursBetween, formatDuration, payFor, approvalFields,
+  clockPositions, hoursBetween, formatDuration, payFor, approvalFields,
   toLocalInput, fromLocalInput, weekOf, isTimeRowId, splitPaymentIds, timeEntryPaymentRow,
 } from './timeClock';
 
@@ -17,9 +17,9 @@ describe('who can clock in', () => {
   });
 
   it('dealers do not get a time clock', () => {
-    expect(canUseTimeClock({ skills: ['craps'] }, POSITIONS)).toBe(false);
-    expect(canUseTimeClock({ skills: null }, POSITIONS)).toBe(false);
-    expect(canUseTimeClock({ skills: ['set_up'] }, POSITIONS)).toBe(true);
+    expect(clockPositions({ skills: ['craps'] }, POSITIONS)).toEqual([]);
+    expect(clockPositions({ skills: null }, POSITIONS)).toEqual([]);
+    expect(clockPositions({ skills: ['set_up'] }, POSITIONS).length).toBe(1);
   });
 });
 

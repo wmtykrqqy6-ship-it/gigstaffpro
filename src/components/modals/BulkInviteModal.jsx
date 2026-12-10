@@ -5,7 +5,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import { renderEmailShell } from '../../utils/emailShell.js';
 import { loadOfficePhone } from '../../utils/officePhone';
-import { escapeHtml } from '../../utils/escapeHtml.js';
+import { escapeHtml } from '../../../api/_lib/escapeHtml.js';
 
 export default function BulkInviteModal({ open, onClose, onSessionExpired }) {
   const confirm = useConfirm();

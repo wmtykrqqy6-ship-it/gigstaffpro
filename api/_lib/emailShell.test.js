@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { htmlToPlainText } from './emailShell';
+import { htmlToPlainText } from './emailShell.js';
 
 // Every outbound email was HTML-only (no plain-text part sent to Resend)
 // until this was added -- a real, common spam-filter signal, since

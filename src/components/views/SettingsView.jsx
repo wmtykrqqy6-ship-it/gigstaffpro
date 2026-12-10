@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit, Trash2, CheckCircle, XCircle, MapPin, Save, ToggleLeft, ToggleRight, Building2, Phone, Mail, User, ParkingCircle, Tag, Calendar, DollarSign, ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { Plus, Edit, Trash2, CheckCircle, XCircle, MapPin, Save, ToggleLeft, ToggleRight, Building2, Phone, Mail, User, ParkingCircle, DollarSign, ChevronDown, ChevronUp } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { getHostLabel, setHostLabel } from '../../utils/hostLabelHelper';
 import { getBusinessName, setBusinessName, PRODUCT_NAME } from '../../utils/businessName';
@@ -44,38 +44,6 @@ function PositionRateRow({ label, currentRate, onSave }) {
           <button onClick={() => { onSave(val); setDirty(false); }}
             className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700 flex items-center space-x-1">
             <Save size={13} /><span>Save</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// --- Pay Rate inline-edit row ---
-function PayRateRow({ rate, saving, onSave }) {
-  const [val, setVal] = React.useState(rate.hourly_rate);
-  const [dirty, setDirty] = React.useState(false);
-  return (
-    <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
-      <span className="font-medium text-gray-900">{rate.position}</span>
-      <div className="flex items-center space-x-2">
-        <span className="text-gray-500 text-sm">$</span>
-        <input
-          type="number"
-          min="0"
-          step="0.5"
-          value={val}
-          onChange={e => { setVal(e.target.value); setDirty(true); }}
-          className="w-20 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:ring-2 focus:ring-red-500"
-        />
-        <span className="text-gray-500 text-sm">/hr</span>
-        {dirty && (
-          <button
-            onClick={() => { onSave(rate.id, val); setDirty(false); }}
-            disabled={saving}
-            className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700 disabled:opacity-50 flex items-center space-x-1"
-          >
-            <Save size={13} /><span>{saving ? 'Saving...' : 'Save'}</span>
           </button>
         )}
       </div>
@@ -255,24 +223,11 @@ export default function SettingsView({
     const n = getBusinessName();
     return n === PRODUCT_NAME ? '' : n;
   });
-  const [hostLabelSaved, setHostLabelSaved] = useState(false);
-
-  const handleSaveHostLabel = async () => {
-    try {
-      await setHostLabel(hostLabelValue);
-      setHostLabelSaved(true);
-      setTimeout(() => setHostLabelSaved(false), 2000);
-    } catch (err) {
-      notify('Saved to this browser only — could not save org-wide: ' + err.message);
-    }
-  };
-
   // --- Pay Rates state ---
   const [payRatesList, setPayRatesList] = useState([]);
   const [travelTiersList, setTravelTiersList] = useState([]);
   const [locationBonuses, setLocationBonuses] = useState([]);
   const [loadingPayRates, setLoadingPayRates] = useState(false);
-  const [savingPayRate, setSavingPayRate] = useState(null);
   const [newLocationBonus, setNewLocationBonus] = useState({ name: '', zip: '', bonus_amount: '' });
   const [addingLocationBonus, setAddingLocationBonus] = useState(false);
 
@@ -323,22 +278,6 @@ export default function SettingsView({
   useEffect(() => {
     if (activeTab === 'payrates') loadPayRatesData();
   }, [activeTab]);
-
-  const savePayRate = async (id, newRate) => {
-    setSavingPayRate(id);
-    const rate = parseFloat(newRate);
-    if (isNaN(rate) || rate < 0) { notify('Enter a valid rate'); setSavingPayRate(null); return; }
-    try {
-      const { error } = await supabase.from('pay_rates').update({ hourly_rate: rate }).eq('id', id);
-      if (error) throw error;
-      loadPayRatesData();
-      if (onPayRatesChanged) onPayRatesChanged();
-    } catch (err) {
-      notify('Error saving pay rate: ' + err.message);
-    } finally {
-      setSavingPayRate(null);
-    }
-  };
 
   const saveTravelTier = async (id, field, value) => {
     const num = parseFloat(value);
@@ -672,45 +611,6 @@ export default function SettingsView({
       setPaymentTrackingEnabled(true);
     } finally {
       setLoadingPaymentSetting(false);
-    }
-  };
-
-  const togglePaymentTracking = async (enabled) => {
-    setSaving(true);
-    try {
-      const { data: existing } = await supabase
-        .from('settings')
-        .select('*')
-        .eq('setting_key', 'payment_tracking_enabled')
-        .single();
-
-      if (existing) {
-        const { error } = await supabase
-          .from('settings')
-          .update({ 
-            setting_value: enabled.toString(),
-            updated_at: new Date().toISOString()
-          })
-          .eq('setting_key', 'payment_tracking_enabled');
-        
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('settings')
-          .insert([{
-            setting_key: 'payment_tracking_enabled',
-            setting_value: enabled.toString()
-          }]);
-        
-        if (error) throw error;
-      }
-
-      setPaymentTrackingEnabled(enabled);
-      notify(enabled ? 'Payment tracking enabled!' : 'Payment tracking disabled!');
-    } catch (error) {
-      notify('Error saving setting: ' + error.message);
-    } finally {
-      setSaving(false);
     }
   };
 

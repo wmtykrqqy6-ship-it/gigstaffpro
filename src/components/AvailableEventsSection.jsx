@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { workerFetch } from '../utils/workerApi';
-import { supabase } from '../supabaseClient';
 import { parseDateSafe, formatTime, parseTimeToMinutes, timeRangesOverlap } from '../utils/dateHelpers';
 import { getPositionLabel, getPositionKey, getPayRateKey, positionMatches, isAssignmentFilled } from '../utils/positionHelpers';
-import { Calendar, Clock, MapPin, Users, CheckCircle, Award, Navigation, EyeOff, Eye } from 'lucide-react';
+import { Calendar, Clock, MapPin, Navigation, EyeOff, Eye } from 'lucide-react';
 import { useConfirm } from './ui/ConfirmDialog';
 import { useToast } from './ui/Toast';
 import { paidHours } from '../utils/payHelpers';

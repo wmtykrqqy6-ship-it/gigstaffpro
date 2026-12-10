@@ -37,7 +37,7 @@
   utils/              date/position/auth/email helpers, calendarHelpers, quarterHourTime;
     logistics/        pure, tested logistics logic (capacity, parser, dispatch, field views, staffing)
 /supabase/migrations/ 23 SQL migrations (RLS lockdown + features), applied by hand in the SQL editor
-/docs/                CODEBASE_AUDIT.md (this file), LOGISTICS.md, chat-history/
+/docs/                CODEBASE_AUDIT.md (this file) and one file per feature (LOGISTICS.md, QUOTES.md, ...)
 /database-backup/     local backups — gitignored
 ```
 
@@ -92,8 +92,9 @@
 - ✅ `getPayRateKey` — one shared definition in `src/utils/positionHelpers.js` (tested).
 - ✅ Add/Edit event modals — thin wrappers around one `EventFormModal.jsx`.
 - ✅ Branded email template — one helper, kept as two deliberate copies (`api/_lib/emailShell.js` and `src/utils/emailShell.js`) because `api/` isn't bundled through Vite.
+- ✅ Quote pricing, price list, quote terms, quote payments, client email settings and `escapeHtml` — one copy each in `api/_lib/`, imported by the app too (2026-12-10; they used to be copied into `src/utils/` and kept in step by a test).
 - ✅ `api/calculate-distance.js` — removed.
-- ✅ Legacy `event-reminders.yml` (unversioned Edge Function, double-sent reminders) — schedule removed, manual-only.
+- ✅ Legacy `event-reminders.yml` (unversioned Edge Function, double-sent reminders) — deleted 2026-12-10 (`api/send-shift-reminders.js` sends the reminders).
 - ❓ Time-conflict and pending→standby logic duplication — not re-checked in this pass.
 - ❌ "Coming Soon" fallback in `App.jsx renderView()` — still present, still unreachable.
 
@@ -134,7 +135,7 @@
 ## 10. CI & Deployment
 
 - `.github/workflows/run-tests.yml` — `npm test` on pushes to `main` / `development/claude-code` and on PRs.
-- `send-shift-reminders.yml` (hourly :10; also sends crew route emails from 4 PM the day before), `send-availability-notifications.yml` (hourly :15), `event-reminders.yml` (manual only).
+- `send-shift-reminders.yml` (hourly :10; also sends crew route emails from 4 PM the day before), `send-availability-notifications.yml` (hourly :15).
 - Deploy: push to `main` → Vercel. After a deploy, gigstaffpro.com can take ~20 s to serve the new bundle.
 
 ---

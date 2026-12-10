@@ -8,7 +8,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 import { renderEmailShell } from '../../utils/emailShell.js';
 import { loadOfficePhone } from '../../utils/officePhone';
-import { escapeHtml } from '../../utils/escapeHtml.js';
+import { escapeHtml } from '../../../api/_lib/escapeHtml.js';
 
 // Find the position definition on an event that corresponds to an application's position value
 const findPositionDef = (event, position) => {

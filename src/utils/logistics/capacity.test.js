@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkLoadCapacity, checkAllTrucks, summarizeEquipment, worstStatus } from './capacity';
+import { checkLoadCapacity, checkAllTrucks, summarizeEquipment } from './capacity';
 
 // Seed values from the Delivery Logistics spec.
 const YELLOW = { name: 'Yellow', craps_capacity: 1, craps_stretch: 2, roulette_capacity: 2, poker_capacity: 2, blackjack_capacity: 10, can_carry_archway: false, priority: 1, active: true };
@@ -196,13 +196,5 @@ describe('summarizeEquipment', () => {
       { size_class: 'ignore', quantity: 1 }
     ]);
     expect(counts).toEqual({ craps: 1, roulette: 0, poker: 0, blackjack: 5, chairs: 60, archway: 0, decor: 4 });
-  });
-});
-
-describe('worstStatus', () => {
-  it('returns the most severe status', () => {
-    expect(worstStatus([])).toBe('green');
-    expect(worstStatus(['green', 'yellow'])).toBe('yellow');
-    expect(worstStatus(['yellow', 'red', 'green'])).toBe('red');
   });
 });
