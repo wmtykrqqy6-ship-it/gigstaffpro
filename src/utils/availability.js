@@ -7,8 +7,9 @@
 // the same day, so it goes by time, not date.
 //
 // Bookings come from events in the app (their imported pull sheet,
-// event_equipment) and accepted quotes; sent quotes are shown as "pending"
-// and don't hold tables.
+// event_equipment), accepted quotes and signed Goodshuffle projects (their
+// item lists, goodshuffle_projects.items); sent quotes are shown as
+// "pending" and don't hold tables.
 
 import { BONUS_KEY, normalizeContents } from '../../api/_lib/priceList.js';
 
@@ -101,4 +102,56 @@ export function checkAvailability({ window, needs, pools = [], bookings = [] }) 
     out.push({ key, name: pool?.name || key, owned, need, booked, pending, free, short: free !== null && need > free, bookings: who });
   }
   return out.sort((a, b) => Number(b.short) - Number(a.short) || String(a.name).localeCompare(String(b.name)));
+}
+
+// Bookings that exist only in Goodshuffle (goodshuffle_projects, from
+// Clients > Import from Goodshuffle). Signed contracts hold tables; quotes
+// sent from Goodshuffle show as pending. A project is skipped when a
+// GigStaffPro event with an imported pull sheet already covers it
+// (`coveredProjectIds`: project numbers). Projects with no item list can't
+// be counted: they come back in `unknown` so the panel can say "check
+// Goodshuffle". With no start time the booking holds the whole day.
+
+export const GOODSHUFFLE_BOOKED = ['Contract Signed', 'Unsigned Changes'];
+export const GOODSHUFFLE_PENDING = ['Quote Sent'];
+
+// '7:15 PM CST' / '19:15' -> '19:15'; anything else -> null.
+export function clockTime(value) {
+  const m = String(value || '').trim().match(/^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (min > 59) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    const pm = m[3].toLowerCase() === 'pm';
+    if (h === 12) h = pm ? 12 : 0;
+    else if (pm) h += 12;
+  } else if (h > 23) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+export function goodshuffleBookings(projects = [], pools = [], { coveredProjectIds = [] } = {}) {
+  const covered = new Set([...coveredProjectIds].map(String));
+  const bookings = [];
+  const unknown = [];
+  for (const p of projects || []) {
+    if (!p || covered.has(String(p.project_id))) continue;
+    const pending = GOODSHUFFLE_PENDING.includes(p.status);
+    if (!pending && !GOODSHUFFLE_BOOKED.includes(p.status)) continue;
+    const start = p.start_time || clockTime(p.event_time);
+    const day = dayNumber(p.event_date);
+    if (day === null) continue;
+    const window = start
+      ? bookingWindow({ date: p.event_date, start, end: p.end_time })
+      : { start: day * DAY, end: (day + 1) * DAY };
+    const label = `${p.name || 'Goodshuffle project'} (Goodshuffle)`;
+    if (!Array.isArray(p.items)) {
+      unknown.push({ label, window, pending, project_id: p.project_id });
+      continue;
+    }
+    const rows = p.items.map(i => ({ item_name: i?.name, quantity: i?.qty }));
+    bookings.push({ label, window, pending, needs: needsFromEquipment(rows, pools) });
+  }
+  return { bookings, unknown };
 }

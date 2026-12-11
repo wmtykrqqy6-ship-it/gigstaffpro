@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bookingWindow, windowsOverlap, needsFromLines, needsFromEquipment, checkAvailability } from './availability';
+import { bookingWindow, windowsOverlap, needsFromLines, needsFromEquipment, checkAvailability, clockTime, goodshuffleBookings } from './availability';
 
 const items = [
   { key: 'blackjack', stock_pool: 'blackjack' },
@@ -58,5 +58,37 @@ describe('availability', () => {
     const res = checkAvailability({ window, needs: new Map([['craps_10', 2], ['blackjack', 3]]), pools, bookings });
     expect(res[0]).toMatchObject({ key: 'craps_10', booked: 9, free: 1, short: true });
     expect(res[1]).toMatchObject({ key: 'blackjack', booked: 0, pending: 10, free: 40, short: false });
+  });
+
+  it('reads Goodshuffle clock times', () => {
+    expect(clockTime('7:15 PM CST')).toBe('19:15');
+    expect(clockTime('12:00 AM')).toBe('00:00');
+    expect(clockTime('12:30 PM')).toBe('12:30');
+    expect(clockTime('18:05')).toBe('18:05');
+    expect(clockTime('')).toBeNull();
+    expect(clockTime('13:00 PM')).toBeNull();
+  });
+
+  it('turns Goodshuffle-only projects into bookings', () => {
+    const projects = [
+      { project_id: '1', status: 'Contract Signed', name: 'Smith', event_date: '2026-12-05', start_time: '18:00', end_time: '21:00',
+        items: [{ name: 'Blackjack Table', qty: 3 }, { name: '50 Guests Package', qty: 1 }, { name: 'Let It Ride', qty: 1 }] },
+      { project_id: '2', status: 'Quote Sent', name: 'Jones', event_date: '2026-12-05', event_time: '7:00 PM CST', items: [{ name: '10ft Craps Table', qty: 2 }] },
+      { project_id: '3', status: 'Contract Signed', name: 'No items', event_date: '2026-12-05' },
+      { project_id: '4', status: 'Contract Signed', name: 'Has pull sheet', event_date: '2026-12-05', items: [{ name: 'Blackjack Table', qty: 9 }] },
+      { project_id: '5', status: 'New Project', name: 'Empty', event_date: '2026-12-05', items: [] }
+    ];
+    const { bookings, unknown } = goodshuffleBookings(projects, pools, { coveredProjectIds: [4] });
+    expect(bookings).toHaveLength(2);
+    expect(bookings[0]).toMatchObject({ label: 'Smith (Goodshuffle)', pending: false });
+    expect(Object.fromEntries(bookings[0].needs)).toEqual({ blackjack: 3, bonus: 1 });
+    expect(bookings[0].window).toEqual(bookingWindow({ date: '2026-12-05', start: '18:00', end: '21:00' }));
+    expect(bookings[1]).toMatchObject({ pending: true });
+    expect(bookings[1].window).toEqual(bookingWindow({ date: '2026-12-05', start: '19:00' }));
+    expect(unknown).toEqual([expect.objectContaining({ project_id: '3', pending: false })]);
+    // no start time: holds the whole day
+    const late = bookingWindow({ date: '2026-12-05', start: '20:00', end: '23:00' });
+    expect(windowsOverlap(unknown[0].window, late)).toBe(true);
+    expect(windowsOverlap(unknown[0].window, bookingWindow({ date: '2026-12-06', start: '20:00' }))).toBe(false);
   });
 });

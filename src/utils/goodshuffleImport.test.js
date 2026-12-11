@@ -109,6 +109,20 @@ describe('rows', () => {
     expect(isSignedProject(row)).toBe(true);
   });
 
+  it('adds times and item lists only when the file has them', () => {
+    const plain = projectRow(P(1, { event_time: '7:00 PM CST' }), 1);
+    expect('items' in plain || 'start_time' in plain).toBe(false);
+    const row = projectRow(P(2, {
+      start_time: '7:15 PM CST', end_time: '22:15', items_read_at: '2026-12-10T22:00:00Z',
+      items: [{ name: ' Blackjack Table ', qty: 3 }, { name: 'Roulette Table', qty: 0 }, { name: '', qty: 1 }]
+    }), 1);
+    expect(row).toMatchObject({
+      start_time: '19:15', end_time: '22:15', items_read_at: '2026-12-10T22:00:00Z',
+      items: [{ name: 'Blackjack Table', qty: 3 }]
+    });
+    expect(projectRow(P(3, { items: [] }), 1).items).toEqual([]);
+  });
+
   it('chunks lists', () => {
     expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
   });
