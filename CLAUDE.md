@@ -41,6 +41,7 @@ Stack:
 - `docs/TIME_CLOCK.md` — time clock for the delivery and warehouse crew: clock in/out in the worker portal, admin approval, pay through Payments.
 - `docs/WORKER_CANCELLATIONS.md` — "Can't make it": workers cancel in the app 7+ days out; inside 7 days it's a request an admin approves on the Dashboard; the office is emailed, and every worker email says to call or text the office phone (Settings > System).
 - `docs/SORT_BY_PROXIMITY.md` — "Sort by proximity" in Assign and Invite Workers: driving miles from each worker's home address to the event.
+- `docs/SMOKE_TESTS.md` — the click-through tests: what they open, the fake backend, how to run them and add a page.
 - `docs/FEATURES.md` — the admin menu's 6 groups and Settings > Features (switch Sales/CRM, Logistics, Time Clock on or off).
 - Additional files will be added under `docs/` over time for product requirements and business rules — check that directory for relevant context before large changes.
 - This file governs *how* to work in the repo; the audit governs *what state the code is currently in*.
@@ -57,7 +58,7 @@ Stack:
 - Schema and RLS are tracked as SQL migrations in `supabase/migrations/`, applied by Dylan in the Supabase SQL editor (see §6).
 - `api/*.js` are independent Vercel functions (shared helpers in `api/_lib/`). Server code that writes data uses `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` from the environment. Four files still hardcode the Supabase URL/anon key as a fallback: `src/supabaseClient.js`, `api/calendar-event.js`, `api/send-availability-notifications.js`, `api/send-shift-reminders.js`.
 - That hardcoded-key issue is a known finding — do not silently "fix" it as a side effect of unrelated work; treat it as its own scoped task (see §7).
-- Tests: Vitest, colocated `*.test.js` files under `src/` and `api/`. CI (`.github/workflows/run-tests.yml`) runs them on every push to `main`/`development/claude-code` and on PRs. No linter is configured.
+- Tests: Vitest, colocated `*.test.js` files under `src/` and `api/`. CI (`.github/workflows/run-tests.yml`) runs them on every push to `main`/`development/claude-code` and on PRs. Playwright click-through tests (`e2e/*.e2e.js`, `npm run test:e2e`) open every main screen against a fake Supabase and also run in CI (see `docs/SMOKE_TESTS.md`). No linter is configured.
 
 ## 4. Development Safety Rules
 
@@ -105,7 +106,7 @@ For anything beyond a trivial one-line fix:
 
 ## 8. Testing and Verification Expectations
 
-- A Vitest suite exists (`npm test`) and runs in CI; there is no linter and no browser/E2E testing.
+- A Vitest suite exists (`npm test`) and runs in CI, plus Playwright click-through tests (`npm run test:e2e`) that open each main screen against fake data. There is no linter. When you add a page or menu tab, make sure the click-through tests reach it (`docs/SMOKE_TESTS.md`).
 - Do not claim something is "tested" without an actual check having been run, and say what kind of check it was (unit test, build, server-side render, live read-only check).
 - Running `npm test` and `npm run build` locally is expected after code changes (both are read-only). Do not run installs or anything that changes `node_modules` without approval.
 - Add or update tests for logic you change; keep logic in testable modules (e.g. `src/utils/`, `src/utils/logistics/`, `api/_lib/`).
@@ -129,7 +130,7 @@ From `docs/CODEBASE_AUDIT.md` (re-verified 2026-10-01), in priority order:
 
 1. **Real worker sessions** — in progress, see `docs/WORKER_AUTH.md` (step 1 of 4 done 2026-10-05: tokens checked when sent; legacy PIN workers still trusted until enforcement).
 2. **Remove the hardcoded Supabase URL/anon key** from the 4 remaining files (and consider rotating the key).
-3. **Widen the safety net** — add a linter and a few browser smoke tests for the main flows.
+3. **Widen the safety net** — add a linter (browser click-through tests are done, `docs/SMOKE_TESTS.md`).
 
 Previously listed items now resolved: nightly encrypted database backups (`docs/BACKUPS.md`), core-table RLS write lockdown and `pin_hash` read revocation, the `Navigation.jsx`, `PaymentCalculatorModal.jsx` and `AssignWorkersModal.jsx` (`reliability.toFixed()`) crashes, legacy PIN hashing (now server-side salted PBKDF2), `getPayRateKey` / event-modal / email-template duplication, and the Vitest + CI safety net.
 
