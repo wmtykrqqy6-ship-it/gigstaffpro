@@ -33,6 +33,13 @@ to get on an event before workers from other markets fill it.
   it, and every rank is emailed (on create, or by the next hourly run). The
   local-first window above still applies first. Events booked earlier keep the
   staged release.
+- **Server checks on sign-up** (2026-12-16). `api/worker-actions.js`
+  (`apply`) also refuses, with a 403: invite-only events, unless the worker
+  has a pending or accepted invite that hasn't expired or is already on the
+  event; and events outside the worker's rank window (`rank_access_days`,
+  0 days = no limit, late bookings open to all). Helpers and tests:
+  `api/_lib/eventAccess.js`. Invite accepts don't use `apply`, so they're
+  unaffected.
 - **Admins** can invite or assign anyone at any time. Invites go through
   `api/invite-respond.js` and direct assigns are admin writes, so neither
   checks the window.

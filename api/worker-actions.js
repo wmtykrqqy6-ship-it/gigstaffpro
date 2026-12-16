@@ -20,6 +20,7 @@ import { handleSetMeetingPoint } from './_lib/meetingPoint.js';
 import { bearerToken, resolveWorkerIdentity, decideWorkerAccess, workerAuthEnforced } from './_lib/verifyWorker.js';
 import { handlePushConfig, handleSavePushSubscription, handleRemovePushSubscription, handleListMessages } from './_lib/push.js';
 import { localPriorityBlock } from './_lib/localPriority.js';
+import { inviteOnlyBlock, rankWindowBlock, parseRankAccessDays } from './_lib/eventAccess.js';
 import { handleTimeClockStatus, handleClockIn, handleClockOut } from './_lib/timeClock.js';
 import { daysUntilEvent, checkCancellation, recordAndAlert } from './_lib/workerCancellations.js';
 
@@ -85,8 +86,8 @@ async function handleApply(supabase, { eventId, workerId, position }) {
   }
 
   const [{ data: event, error: eventError }, { data: worker, error: workerError }, { data: allAssignments, error: assignmentsError }] = await Promise.all([
-    supabase.from('events').select('id, name, date, time, end_time, positions, staffing_mode, location_id, local_priority_until').eq('id', eventId).maybeSingle(),
-    supabase.from('workers').select('id, skills, is_active, home_location_id').eq('id', workerId).maybeSingle(),
+    supabase.from('events').select('id, name, date, time, end_time, positions, staffing_mode, location_id, local_priority_until, invite_only, created_at').eq('id', eventId).maybeSingle(),
+    supabase.from('workers').select('id, skills, is_active, home_location_id, rank').eq('id', workerId).maybeSingle(),
     supabase.from('assignments').select('id, event_id, worker_id, position, status, created_at').or(`event_id.eq.${eventId},worker_id.eq.${workerId}`),
   ]);
   if (eventError) throw eventError;
@@ -101,6 +102,23 @@ async function handleApply(supabase, { eventId, workerId, position }) {
   // direct assigns don't come through here, so they're unaffected.
   const localBlock = localPriorityBlock(worker, event);
   if (localBlock) return localBlock;
+
+  // Invite-only events and rank windows: the worker screen hides these, and
+  // this refuses a sign-up that gets around the screen.
+  if (event.invite_only) {
+    const { data: invitations, error: invitationsError } = await supabase
+      .from('invitations').select('status, expires_at').eq('event_id', eventId).eq('worker_id', workerId);
+    if (invitationsError) throw invitationsError;
+    const ownAssignments = (allAssignments || []).filter(a => a.event_id === eventId && a.worker_id === workerId);
+    const inviteBlock = inviteOnlyBlock(event, { invitations: invitations || [], assignments: ownAssignments });
+    if (inviteBlock) return inviteBlock;
+  } else {
+    const { data: rankSetting, error: rankSettingError } = await supabase
+      .from('settings').select('setting_value').eq('setting_key', 'rank_access_days').maybeSingle();
+    if (rankSettingError) throw rankSettingError;
+    const rankBlock = rankWindowBlock(worker, event, parseRankAccessDays(rankSetting?.setting_value));
+    if (rankBlock) return rankBlock;
+  }
 
   const positionKey = toKey(position);
   const workerSkills = Array.isArray(worker.skills) ? worker.skills : [];
