@@ -391,7 +391,7 @@ export default function SettingsView({
           {/* Rank-Based Event Access */}
           <div className="px-6 py-5 border-b border-gray-100">
             <p className="font-semibold text-gray-900 text-sm mb-1">Worker Event Access (Rank-Based)</p>
-            <p className="text-xs text-gray-500 mb-5">Set how many days before an event each rank can see and sign up. Rank 1 (most experienced) always gets first access.</p>
+            <p className="text-xs text-gray-500 mb-5">Set how many days before an event each rank can see and sign up. Rank 1 (most experienced) always gets first access. Events booked 14 days or less before the date go to every rank at once.</p>
             {loadingRankAccess ? (
               <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-red-900" />
             ) : (() => {

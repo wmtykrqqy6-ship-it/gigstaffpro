@@ -26,6 +26,13 @@ to get on an event before workers from other markets fill it.
 - **After the window** (or once the admin presses **Open to everyone now** on
   the edit form) the event behaves as before: rank access days, skills,
   conflicts and so on.
+- **Late bookings go to every rank at once** (Dylan, 2026-12-16). An event
+  created 14 days or less before its date (`events.created_at` vs
+  `events.date`, `LATE_BOOKING_DAYS` in `src/utils/rankAccess.js` and
+  `api/_lib/rankAccess.js`) skips the rank-by-rank release: every rank can see
+  it, and every rank is emailed (on create, or by the next hourly run). The
+  local-first window above still applies first. Events booked earlier keep the
+  staged release.
 - **Admins** can invite or assign anyone at any time. Invites go through
   `api/invite-respond.js` and direct assigns are admin writes, so neither
   checks the window.
