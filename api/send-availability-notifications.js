@@ -8,6 +8,7 @@ import { escapeHtml } from './_lib/escapeHtml.js';
 import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
 import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 import { availabilityAudience, isLocalWorker } from './_lib/localPriority.js';
+import { isLateBooking } from './_lib/rankAccess.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inljc2F1enZrcmJjeW5pZmthd3V3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg3MDQ4NTcsImV4cCI6MjA4NDI4MDg1N30.07H2LXdn2XKfpcrSmrp7_G0KXIJMH27fmJpCok10lrc';
@@ -153,10 +154,15 @@ export default async function handler(req, res) {
     }
 
     // 2. Load upcoming confirmed events (not cancelled/archived/completed)
-    const eventsRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/events?select=id,name,date,time,end_time,venue,address,dress_code,notes,positions,location_id,local_priority_until&status=in.(confirmed,needs-staff)`,
+    const eventCols = 'id,name,date,time,end_time,venue,address,dress_code,notes,positions,location_id,local_priority_until';
+    const loadEvents = (cols) => fetch(
+      `${SUPABASE_URL}/rest/v1/events?select=${cols}&status=in.(confirmed,needs-staff)`,
       { headers: sbHeaders() }
     );
+    // created_at drives the late-booking rule; if it can't be read, fall back
+    // to the staged release rather than skip every email.
+    let eventsRes = await loadEvents(`${eventCols},created_at`);
+    if (!eventsRes.ok) eventsRes = await loadEvents(eventCols);
     const events = await eventsRes.json();
     if (!events?.length) return res.status(200).json({ ...results, message: 'No upcoming events' });
 
@@ -227,10 +233,13 @@ export default async function handler(req, res) {
       // everyone else whose rank window is already open gets emailed.
       const audience = availabilityAudience(event, now);
 
+      // Booked within 2 weeks of the date: every rank at once, no staging.
+      const lateBooking = isLateBooking(event);
+
       for (let rank = 1; rank <= 5; rank++) {
         results.checked++;
 
-        const unlockDays = rankAccessDays[rank] ?? DEFAULT_RANK_ACCESS[rank];
+        const unlockDays = lateBooking ? Infinity : (rankAccessDays[rank] ?? DEFAULT_RANK_ACCESS[rank]);
 
         let shouldNotify;
         if (catchupMode) {
@@ -243,6 +252,10 @@ export default async function handler(req, res) {
           // while the event was local-only. Already-emailed workers are
           // skipped by sentSet below.
           if (audience.justReleased) shouldNotify = daysUntil <= unlockDays;
+          // Late booking: open to every rank now, so the next hourly run
+          // emails anyone not yet emailed (deduped by sentSet). During a
+          // local-first window that is only the local crew.
+          if (lateBooking) shouldNotify = true;
         }
 
         if (!shouldNotify) { results.skipped++; continue; }

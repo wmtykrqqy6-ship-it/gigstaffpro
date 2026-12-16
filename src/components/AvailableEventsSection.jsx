@@ -7,6 +7,7 @@ import { useConfirm } from './ui/ConfirmDialog';
 import { useToast } from './ui/Toast';
 import { paidHours, computePay } from '../utils/payHelpers';
 import { canSelfBookDuringWindow, localPriorityActive, localPriorityTimeLeft } from '../utils/localPriority';
+import { isLateBooking } from '../utils/rankAccess';
 
 const AvailableEventsSection = ({ currentWorker, workers = [], events, assignments, rankAccessDays, timeFormat, paymentTrackingEnabled, eventPaymentSettings, payRates, travelTiers = [], bonuses = {}, locationPayRates = {}, locations = [], getEffectiveRate, minHoursRule = null, onReloadAssignments }) => {
     const confirm = useConfirm();
@@ -147,8 +148,9 @@ const AvailableEventsSection = ({ currentWorker, workers = [], events, assignmen
           // Calculate days until event
           const daysUntil = Math.ceil((eventDate - today) / (1000 * 60 * 60 * 24));
           
-          // Check if within access window (Rank 1 with 0 days can see all future events)
-          if (accessDays > 0 && daysUntil > accessDays) {
+          // Check if within access window (Rank 1 with 0 days can see all future events).
+          // Events booked within 2 weeks of their date go to every rank at once.
+          if (accessDays > 0 && daysUntil > accessDays && !isLateBooking(event)) {
               return false;
           }
           
