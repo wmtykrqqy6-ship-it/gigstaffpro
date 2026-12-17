@@ -305,11 +305,90 @@ describe('planDay', () => {
       expect(plan.newRuns[0]).toMatchObject({ worker1_id: 'd1', worker2_id: 's1' });
     });
 
-    it("skips anyone dealing that day", () => {
+    it("skips anyone dealing a party that truck doesn't carry", () => {
       const party = ev('A');
-      const assignments = [{ worker_id: 'd1', event_id: 'A', status: 'confirmed', position: 'blackjack' }];
-      const plan = run({ events: [party], equipmentByEvent: { A: bj(2) }, workers, positions, assignments, eventsById: { A: party } });
+      const other = ev('X'); // no gear to move
+      const assignments = [{ worker_id: 'd1', event_id: 'X', status: 'confirmed', position: 'blackjack' }];
+      const plan = run({ events: [party, other], equipmentByEvent: { A: bj(2) }, workers, positions, assignments, eventsById: { A: party, X: other } });
       expect(plan.newRuns[0].worker1_id).toBe('d2');
+    });
+
+    // Dylan, 2026-12-17: "if someone is dealing an event, i want them to be on that truck".
+    describe('dealing crew', () => {
+      const deals = (workerId, eventId) => ({ worker_id: workerId, event_id: eventId, status: 'confirmed', position: 'blackjack' });
+      const truckOf = (plan, id) => {
+        const st = plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === id);
+        if (st.run.id) return st.run.id;
+        const load = plan.newLoads.find(l => l.key === st.load.key);
+        return plan.newRuns.find(r => r.key === load.run.key).truck_id;
+      };
+
+      it('puts a free dealer on the truck that carries their party, with a work stop', () => {
+        const party = ev('A', { setup_start: '16:00', setup_end: '18:00' });
+        const plan = run({ events: [party], equipmentByEvent: { A: bj(2) }, workers, positions, assignments: [deals('d2', 'A')], eventsById: { A: party } });
+        // Other spot by rank as usual (a Set Up Driver can take the Set Up spot).
+        expect(plan.newRuns[0]).toMatchObject({ truck_id: 'tY', worker1_id: 'd2', worker2_id: 'd1' });
+        expect(plan.stops.find(x => x.stop_type === 'work')).toMatchObject({ event_id: 'A', scheduled_start: '19:00', scheduled_end: '23:00' });
+      });
+
+      it('a Set Up dealer takes the Set Up spot', () => {
+        const party = ev('A');
+        const plan = run({ events: [party], equipmentByEvent: { A: bj(2) }, workers, positions, assignments: [deals('s2', 'A')], eventsById: { A: party } });
+        expect(plan.newRuns[0]).toMatchObject({ worker1_id: 'd1', worker2_id: 's2' });
+      });
+
+      it("sends the party to the truck its dealer is already on", () => {
+        // Yellow is already out with B and could add A to that trip; the
+        // dealer of A is on Black, so A goes on Black instead.
+        const b = ev('B', { setup_start: '14:00', setup_end: '15:00' });
+        const party = ev('A', { setup_start: '16:00', setup_end: '18:00' });
+        const day = {
+          runs: [
+            { id: 'rY', truck_id: 'tY', worker1_id: 'd2', worker2_id: 's2' },
+            { id: 'rB', truck_id: 'tB', worker1_id: 'd1', worker2_id: 's1' }
+          ],
+          loads: [{ id: 'lY', run_id: 'rY', sequence: 1, depart_time: '13:30' }],
+          allocations: [{ load_id: 'lY', event_id: 'B', size_class: 'blackjack', quantity: 2 }],
+          stops: [{ id: 'sB', run_id: 'rY', load_id: 'lY', event_id: 'B', stop_type: 'deliver', sequence: 1, scheduled_start: '14:00', scheduled_end: '14:30' }]
+        };
+        const plan = run({
+          events: [b, party], equipmentByEvent: { A: bj(2), B: bj(2) }, workers, positions,
+          assignments: [deals('d1', 'A')], eventsById: { A: party, B: b }, day
+        });
+        expect(plan.newRuns).toEqual([]);
+        expect(plan.newLoads).toHaveLength(1);
+        expect(plan.newLoads[0].run).toEqual({ id: 'rB' });
+        expect(plan.stops.find(x => x.stop_type === 'work')).toMatchObject({ run: { id: 'rB' }, event_id: 'A' });
+      });
+
+      it("keeps the dealer's truck parked at their party during the shift", () => {
+        // D is dealt 18:00-21:00 by the dealer. E's setup is during that shift,
+        // so E can't ride on the dealer's truck.
+        const dealt = ev('D', { setup_start: '15:00', setup_end: '17:00', time: '18:00', end_time: '21:00' });
+        const during = ev('E', { setup_start: '18:30', setup_end: '19:30', time: '20:00', end_time: '23:00' });
+        const plan = run({
+          events: [dealt, during], equipmentByEvent: { D: bj(2), E: bj(2) },
+          workers, positions, assignments: [deals('d2', 'D')], eventsById: { D: dealt, E: during }
+        });
+        expect(truckOf(plan, 'D')).toBe('tY');
+        expect(truckOf(plan, 'E')).toBe('tB');
+        expect(plan.newRuns.find(r => r.truck_id === 'tY').worker1_id).toBe('d2');
+      });
+
+      it("waits to pick up another party until the dealer's party is over", () => {
+        // Same truck: A (morning) then D, dealt 18:00-21:00. A ends at 19:00,
+        // during the shift, so its pickup waits for D's pickup.
+        const a = ev('A', { setup_start: '10:00', setup_end: '11:00', time: '15:00', end_time: '19:00' });
+        const dealt = ev('D', { setup_start: '15:00', setup_end: '17:00', time: '18:00', end_time: '21:00' });
+        const plan = planDay({
+          date: DATE, trucks: [YELLOW], day: {}, travel: flat(30),
+          events: [a, dealt], equipmentByEvent: { A: bj(2), D: bj(2) },
+          workers, positions, assignments: [deals('d2', 'D')], eventsById: { A: a, D: dealt }
+        });
+        const pickups = Object.fromEntries(plan.stops.filter(x => x.stop_type === 'pickup').map(x => [x.event_id, x.scheduled_start]));
+        // D picked up at 21:00 (Easy, 30 min), then 30 min drive to A.
+        expect(pickups).toEqual({ D: '21:00', A: '22:00' });
+      });
     });
 
     it('leaves crew empty when no Set Up Driver position exists', () => {

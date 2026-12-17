@@ -38,13 +38,20 @@
 //    drop-off of the day is done; a second pickup on the same truck waits
 //    for the first to finish plus the drive.
 //  - Personal vehicles are never chosen; they stay a hand decision.
-//  - Crew: new trucks get the first Set Up Driver and Set Up (by rank, then
-//    name) who isn't on another vehicle or dealing that day. Only when the
-//    Set Up Driver position exists.
+//  - Dealing crew (Dylan, 2026-12-17: "if someone is dealing an event, i
+//    want them to be on that truck"): a party dealt by someone already on a
+//    truck goes on that truck if it can. A party dealt by a free Set Up
+//    Driver / Set Up puts that dealer in an open crew spot on the truck that
+//    takes it. Either way the truck is parked at that party during the shift
+//    (work stop): its other drop-offs finish in time to drive there, and its
+//    other pickups wait until the party ends and its gear is picked up.
+//  - Crew: other spots on new trucks get the first Set Up Driver and Set Up
+//    (by rank, then name) who isn't on another vehicle or dealing that day.
+//    Only when the Set Up Driver position exists.
 import { checkLoadCapacity } from './capacity';
 import {
   ALLOCATABLE_CLASSES, requiredCounts, allocatedCounts, toMinutes, LATE_NIGHT_CUTOFF,
-  isPersonalTruck, crewRoles, eligibleForSpot, dealingShifts, teamIds
+  isPersonalTruck, crewRoles, eligibleForSpot, dealingShifts, teamIds, isDriver, isSetUp
 } from './dispatch';
 
 export const DIFFICULTIES = ['easy', 'normal', 'hard'];
@@ -223,6 +230,60 @@ export function planDay(input) {
     return dropFor[eventId];
   };
 
+  // ---- Dealing crew ----
+  // Shifts as { workerId, eventId, start, end } in minutes (the party's time).
+  const roles = crewRoles(positions);
+  const shiftEventsById = { ...eventsById, ...dayEventById };
+  const shiftsOf = (workerIds) => dealingShifts(workerIds, assignments, shiftEventsById, date)
+    .filter(x => x.window)
+    .map(x => ({ workerId: x.workerId, eventId: x.eventId, start: x.window.start, end: x.window.end }));
+  const onARun = new Set(runs.flatMap(r => [r.worker1_id, r.worker2_id]).filter(Boolean));
+  const reservedIds = new Set();
+  // Free Set Up Drivers / Set Ups dealing exactly one party today (someone
+  // dealing two can't ride with either truck), by party.
+  const freeDealers = {};
+  if (roles.active) {
+    const all = shiftsOf(workers.filter(w => w.is_active !== false).map(w => w.id));
+    const count = {};
+    for (const x of all) count[x.workerId] = (count[x.workerId] || 0) + 1;
+    for (const x of all) {
+      const w = workers.find(y => y.id === x.workerId);
+      if (count[x.workerId] !== 1 || onARun.has(x.workerId) || !isSetUp(w, roles)) continue;
+      (freeDealers[x.eventId] ||= []).push({ worker: w, shift: x });
+    }
+    const byRank = (a, b) => (Number(a.worker.rank) || 99) - (Number(b.worker.rank) || 99) || String(a.worker.name || '').localeCompare(String(b.worker.name || ''));
+    for (const list of Object.values(freeDealers)) list.sort(byRank);
+  }
+  const crewOf = (v) => ({
+    worker1_id: v.run?.worker1_id || v.reserved.worker1_id || null,
+    worker2_id: v.run?.worker2_id || v.reserved.worker2_id || null,
+    solo: !!v.run?.solo
+  });
+  // The crew spot this worker could take on the vehicle (or a new truck), or null.
+  const openSpot = (v, w) => {
+    const c = v ? crewOf(v) : { worker1_id: null, worker2_id: null, solo: false };
+    if (!c.worker1_id && isDriver(w, roles)) return 'worker1_id';
+    if (!c.worker2_id && !c.solo && isSetUp(w, roles)) return 'worker2_id';
+    return null;
+  };
+  // Would `ev` from `start` to `finish` keep the truck away from a party its
+  // crew is dealing? (It has to be parked there for the whole shift.)
+  const clashesWithShift = (shifts, eventId, start, finish) => shifts.some(x =>
+    x.eventId !== eventId && start < x.end && finish + drive(eventId, x.eventId) > x.start);
+  const freeDealerFor = (v, ev) => (freeDealers[ev.id] || []).find(({ worker, shift }) =>
+    !reservedIds.has(worker.id) && openSpot(v, worker) &&
+    !(v?.trips || []).some(t => t.route.some(r => r.arrive != null && r.finish != null &&
+      clashesWithShift([shift], r.eventId, r.arrive, r.finish))));
+  // Put a free dealer of `ev` on this vehicle's crew, if one fits.
+  const reserveDealer = (v, ev) => {
+    if (v.shifts.some(x => x.eventId === ev.id)) return;
+    const found = freeDealerFor(v, ev);
+    if (!found) return;
+    v.reserved[openSpot(v, found.worker)] = found.worker.id;
+    reservedIds.add(found.worker.id);
+    v.shifts.push(found.shift);
+  };
+
   for (const truck of trucksOrdered) {
     const run = runs.find(r => r.truck_id === truck.id && !r.is_personal);
     if (!run) continue;
@@ -250,7 +311,7 @@ export function planDay(input) {
         const start = stopMinutes(s.scheduled_start);
         return { eventId: s.event_id, start, finish: start == null ? null : start + dropOf(s.event_id) };
       });
-    vehicles.push({ ref: { id: run.id }, run, truck, trips, pickups, isNew: false });
+    vehicles.push({ ref: { id: run.id }, run, truck, trips, pickups, isNew: false, reserved: {}, shifts: shiftsOf(teamIds(run)) });
   }
 
 
@@ -392,7 +453,7 @@ export function planDay(input) {
     let v = vehicles.find(x => x.truck.id === truck.id);
     if (!v) {
       const key = newKey('run');
-      v = { ref: { key }, run: null, truck, trips: [], pickups: [], isNew: true };
+      v = { ref: { key }, run: null, truck, trips: [], pickups: [], isNew: true, reserved: {}, shifts: [] };
       vehicles.push(v);
       out.newRuns.push({ key, truck_id: truck.id, worker1_id: null, worker2_id: null });
     }
@@ -416,16 +477,12 @@ export function planDay(input) {
   const writeEvening = (vehicle, ev) => {
     if (vehicle.pickups.some(p => p.eventId === ev.id)) return;
     if (vehicle.run && stops.some(s => s.run_id === vehicle.run.id && s.event_id === ev.id && s.stop_type === 'pickup')) return;
-    // Crew already on this truck dealing the party: the truck stays parked there.
-    if (vehicle.run) {
-      const dealing = dealingShifts(teamIds(vehicle.run), assignments, { ...eventsById, [ev.id]: ev }, date)
-        .some(s => s.eventId === ev.id);
-      if (dealing) {
-        out.stops.push({
-          run: vehicle.ref, load: null, event_id: ev.id, stop_type: 'work',
-          scheduled_start: ev.time || null, scheduled_end: ev.end_time || null
-        });
-      }
+    // Crew on this truck dealing the party: the truck stays parked there.
+    if (vehicle.shifts.some(x => x.eventId === ev.id)) {
+      out.stops.push({
+        run: vehicle.ref, load: null, event_id: ev.id, stop_type: 'work',
+        scheduled_start: ev.time || null, scheduled_end: ev.end_time || null
+      });
     }
     // Timed at the end, once every drop-off time is final (see below).
     const stop = {
@@ -466,13 +523,13 @@ export function planDay(input) {
           const back = earlier.length ? tripReturn(earlier[earlier.length - 1]) : null;
           if (earlier.length && back == null) continue;
           const timing = newTripTiming(ev, back == null ? null : back + settings.load_minutes);
-          if (!timing) continue;
+          if (!timing || clashesWithShift(v.shifts, ev.id, timing.depart, timing.finish)) continue;
           const status = checkLoadCapacity(v.truck, required).status;
           if (status !== 'red') candidates.push({ kind: 'empty', vehicle: v, trip, timing, status });
           continue;
         }
         const timing = appendTiming(trip, ev);
-        if (!timing) continue;
+        if (!timing || clashesWithShift(v.shifts, ev.id, timing.arrive, timing.finish)) continue;
         const status = checkLoadCapacity(v.truck, sumCounts(trip.counts, required)).status;
         if (status !== 'red') candidates.push({ kind: 'append', vehicle: v, trip, timing, status });
       }
@@ -485,7 +542,7 @@ export function planDay(input) {
       const back = lastTrip ? tripReturn(lastTrip) : null;
       if (lastTrip && back == null) continue; // can't tell when it's back
       const timing = newTripTiming(ev, back == null ? null : back + settings.load_minutes);
-      if (!timing) continue;
+      if (!timing || clashesWithShift(v.shifts, ev.id, timing.depart, timing.finish)) continue;
       const status = checkLoadCapacity(v.truck, required).status;
       if (status !== 'red') candidates.push({ kind: 'reload', vehicle: v, timing, status });
     }
@@ -512,7 +569,14 @@ export function planDay(input) {
             (truckOf(x.c).priority ?? 99) - (truckOf(y.c).priority ?? 99) || x.i - y.i)
           .map(x => x.c)
         : candidates;
-      return ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
+      // The truck whose crew deals this party (or that a free dealer of it
+      // can ride with) first, even with a squeeze.
+      const dealerTruck = (c) => (c.vehicle
+        ? c.vehicle.shifts.some(x => x.eventId === ev.id) || !!freeDealerFor(c.vehicle, ev)
+        : !!freeDealerFor(null, ev));
+      const preferred = ranked.filter(dealerTruck);
+      return preferred.find(c => c.status === 'green') || preferred.find(c => c.status === 'yellow') ||
+        ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
     };
     // A nearby party rides with a far-away one's truck only if nothing else works.
     const pick = choose(optionsFor(ev, required, true)) || choose(optionsFor(ev, required, false));
@@ -530,6 +594,7 @@ export function planDay(input) {
         out.loadUpdates.push(trip.loadOut);
       } else trip = newTrip(vehicle, pick.timing);
       writeDelivery(vehicle, trip, ev, required, pick.timing);
+      reserveDealer(vehicle, ev);
       writeEvening(vehicle, ev);
       out.placed.push({ eventId: ev.id, truckIds: [vehicle.truck.id], squeezed: pick.status === 'yellow', split: false, far: far.has(ev.id) });
       continue;
@@ -562,6 +627,7 @@ export function planDay(input) {
       const trip = newTrip(vehicle, timing);
       writeDelivery(vehicle, trip, ev, taken, timing);
     }
+    reserveDealer(ensureVehicle(parts[0].truck), ev);
     writeEvening(ensureVehicle(parts[0].truck), ev);
     out.placed.push({
       eventId: ev.id, truckIds: parts.map(p => p.truck.id),
@@ -587,6 +653,10 @@ export function planDay(input) {
       const drop = r.finish - r.arrive;
       let cap = deliveryWindow(ev, dropOf(r.eventId)).latestFinish;
       if (nextId) cap = Math.min(cap, nextArrive - drive(r.eventId, nextId));
+      // Parked at a party the crew deals from its start: be there by then.
+      for (const x of v.shifts) {
+        if (x.eventId !== r.eventId && r.finish <= x.start) cap = Math.min(cap, x.start - drive(r.eventId, x.eventId));
+      }
       if (cap > r.finish) {
         r.finish = cap;
         r.arrive = cap - drop;
@@ -614,23 +684,38 @@ export function planDay(input) {
     const st = toMinutes(ev.time);
     return st != null && end <= st ? end + 1440 : end;
   };
-  pendingPickups.sort((a, b) => partyEnd(a.ev) - partyEnd(b.ev));
-  for (const { vehicle, ev, stop } of pendingPickups) {
+  // A pickup that would pull the truck away while its crew is dealing
+  // another party waits until that party ends (its own pickup goes first).
+  const shiftHold = (vehicle, ev) => {
+    const end = partyEnd(ev);
+    if (!Number.isFinite(end)) return null;
+    let hold = null;
+    for (const x of vehicle.shifts) {
+      if (x.eventId === ev.id) continue;
+      if (end < x.end && end + dropFor[ev.id] + drive(ev.id, x.eventId) > x.start) hold = Math.max(hold ?? -Infinity, x.end);
+    }
+    return hold;
+  };
+  for (const p of pendingPickups) p.hold = shiftHold(p.vehicle, p.ev);
+  const pickupOrder = (p) => (p.hold != null ? p.hold + 0.5 : partyEnd(p.ev));
+  pendingPickups.sort((a, b) => pickupOrder(a) - pickupOrder(b));
+  for (const { vehicle, ev, stop, hold } of pendingPickups) {
     let lastDrop = null;
     for (const trip of vehicle.trips) {
       for (const r of trip.route) {
         if (r.finish != null && (!lastDrop || r.finish > lastDrop.finish)) lastDrop = r;
       }
     }
-    const notBefore = lastDrop ? lastDrop.finish + drive(lastDrop.eventId, ev.id) : null;
+    let notBefore = lastDrop ? lastDrop.finish + drive(lastDrop.eventId, ev.id) : null;
+    if (hold != null) notBefore = Math.max(notBefore ?? -Infinity, hold);
     const start = addPickup(vehicle, ev, notBefore);
     stop.scheduled_start = start == null ? null : minutesToTime(start);
   }
 
   // ---- Crew for new trucks ----
-  const roles = crewRoles(positions);
+  // Dealers reserved above keep their spot; the rest are filled by rank.
   if (roles.active) {
-    const busy = new Set(runs.flatMap(r => [r.worker1_id, r.worker2_id]).filter(Boolean));
+    const busy = new Set([...runs.flatMap(r => [r.worker1_id, r.worker2_id]).filter(Boolean), ...reservedIds]);
     const dealing = new Set(dealingShifts(workers.map(w => w.id), assignments, eventsById, date).map(s => s.workerId));
     const byRank = (a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99) || String(a.name || '').localeCompare(String(b.name || ''));
     const take = (spot) => {
@@ -639,16 +724,17 @@ export function planDay(input) {
       return w?.id || null;
     };
     for (const run of out.newRuns) {
-      run.worker1_id = take('driver');
-      run.worker2_id = take('setup');
+      const v = vehicles.find(x => x.ref.key === run.key);
+      run.worker1_id = v?.reserved.worker1_id || take('driver');
+      run.worker2_id = v?.reserved.worker2_id || take('setup');
     }
     // Trucks already on the board that it loaded: fill only empty spots.
     const usedTruckIds = new Set(out.placed.flatMap(p => p.truckIds));
     for (const v of vehicles) {
       if (v.isNew || !usedTruckIds.has(v.truck.id)) continue;
       const patch = {};
-      if (!v.run.worker1_id) { const id = take('driver'); if (id) patch.worker1_id = id; }
-      if (!v.run.worker2_id && !v.run.solo) { const id = take('setup'); if (id) patch.worker2_id = id; }
+      if (!v.run.worker1_id) { const id = v.reserved.worker1_id || take('driver'); if (id) patch.worker1_id = id; }
+      if (!v.run.worker2_id && !v.run.solo) { const id = v.reserved.worker2_id || take('setup'); if (id) patch.worker2_id = id; }
       if (Object.keys(patch).length) out.crewUpdates.push({ run_id: v.run.id, patch });
     }
   }
