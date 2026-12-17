@@ -9,6 +9,7 @@ import QuarterHourInput from '../ui/QuarterHourInput';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
+import { setupLabel } from '../../utils/setupTime';
 import { getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
 import {
   ALLOCATABLE_CLASSES, CLASS_LABELS, requiredCounts, allocatedCounts, allocationStatus,
@@ -415,6 +416,7 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
                   <span className="text-sm text-gray-500">
                     {formatTime(ev.time, timeFormat)}{ev.end_time ? `–${formatTime(ev.end_time, timeFormat)}` : ''}
                   </span>
+                  {ev.setup_start && <span className="text-sm text-blue-700">{setupLabel(ev, timeFormat)}</span>}
                   {tables > 0 && <span className="text-sm text-gray-500" title={formatCounts(required)}>{tables} table{tables === 1 ? '' : 's'}</span>}
                   <span className="ml-auto flex items-center gap-2">
                     {onRuns.map(r => (
@@ -750,6 +752,7 @@ function RunCard({
                         <div className="text-xs text-gray-500">
                           {ev?.address || ev?.venue}
                           {ev?.time ? ` · party ${fmt(ev.time)}${ev.end_time ? `–${fmt(ev.end_time)}` : ''}` : ''}
+                          {ev?.setup_start ? ` · ${setupLabel(ev, timeFormat)}` : ''}
                         </div>
                       </div>
                       {moveTargets.some(t => t.loadId !== load.id) && (

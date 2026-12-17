@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   toMinutes, stopWindow, eventWindow, formatMinutes,
   requiredCounts, allocatedCounts, allocationStatus, formatCounts, checkLoad,
-  dealingShifts, defaultStopsForEvent, computeDayConflicts,
+  dealingShifts, defaultStopsForEvent, computeDayConflicts, setupWindow,
   orderRunStops, sequenceChanges, moveStop, planAddEventToLoad,
   crewRoles, isDriver, isSetUp, eligibleForSpot,
   isOneSpotRun, spotFor, runLabel, planMoveEvent, dayStatus, monthStatuses,
@@ -127,6 +127,21 @@ describe('defaultStopsForEvent', () => {
       ['deliver', null, null], ['work', '18:00', '21:00'], ['pickup', '21:00', null]
     ]);
   });
+
+  it("puts the delivery in the event's setup window", () => {
+    const ev = { ...SMALL, setup_start: '15:00', setup_end: '17:00' };
+    expect(defaultStopsForEvent(ev)[0]).toMatchObject({ stop_type: 'deliver', scheduled_start: '15:00', scheduled_end: '17:00' });
+    const single = { ...SMALL, setup_start: '16:30', setup_end: null };
+    expect(defaultStopsForEvent(single)[0]).toMatchObject({ scheduled_start: '16:30', scheduled_end: null });
+  });
+});
+
+describe('setupWindow', () => {
+  it('is null with no setup time, a point for a single time, a range otherwise', () => {
+    expect(setupWindow(SMALL)).toBeNull();
+    expect(setupWindow({ setup_start: '16:00' })).toEqual({ start: 960, end: 960 });
+    expect(setupWindow({ setup_start: '15:00:00', setup_end: '17:30:00' })).toEqual({ start: 900, end: 1050 });
+  });
 });
 
 describe('dealingShifts', () => {
@@ -195,6 +210,27 @@ describe('computeDayConflicts', () => {
     day.allocations.push({ load_id: 'lY1', event_id: 'eS', size_class: 'craps', quantity: 1 }); // 3 -> over stretch
     c = computeDayConflicts(day).find(x => x.code === 'capacity');
     expect(c.level).toBe('error');
+  });
+
+  it('flags a delivery outside the setup window', () => {
+    const day = cleanDay();
+    // Small Party's delivery is 3:00-4:00 PM.
+    day.events = [GENEVA, { ...SMALL, setup_start: '15:00', setup_end: '16:00' }];
+    expect(computeDayConflicts(day)).toEqual([]);
+
+    day.events = [GENEVA, { ...SMALL, setup_start: '15:30', setup_end: '17:00' }];
+    let c = computeDayConflicts(day);
+    expect(codes(c)).toEqual(['early-delivery']);
+    expect(c[0].message).toBe('Delivery to Small Party is at 3:00 PM, before setup starts (3:30 PM)');
+
+    day.events = [GENEVA, { ...SMALL, setup_start: '14:00', setup_end: '15:30' }];
+    c = computeDayConflicts(day);
+    expect(codes(c)).toEqual(['late-setup']);
+    expect(c[0].message).toBe('Delivery to Small Party runs past the setup window (set up by 3:30 PM)');
+
+    // A single setup time (no end) only checks the start.
+    day.events = [GENEVA, { ...SMALL, setup_start: '14:00' }];
+    expect(computeDayConflicts(day)).toEqual([]);
   });
 
   it('flags a pickup scheduled before the event ends', () => {

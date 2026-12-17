@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer } from 'lucide-react';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
+import { setupLabel } from '../../utils/setupTime';
 import { checkLoad, orderRunStops } from '../../utils/logistics/dispatch';
 import { buildLoadSheet, groupItems } from '../../utils/logistics/fieldViews';
 import { STATUS_STYLES, TruckSwatch } from './CapacityDisplay';
@@ -90,7 +91,7 @@ export default function LoadSheet({ open, onClose, date, sheets = [], ctx, stops
                       <span className="text-sm font-semibold text-gray-900">{ev?.name || 'Event'}</span>
                       <span className="text-xs text-gray-600 ml-auto whitespace-nowrap">Delivery stop {block.deliveryOrder}</span>
                     </div>
-                    {ev?.address && <div className="text-xs text-gray-600 px-2 mt-0.5">{ev.address}{ev.time ? ` · party ${formatTime(ev.time, timeFormat)}` : ''}</div>}
+                    {ev?.address && <div className="text-xs text-gray-600 px-2 mt-0.5">{ev.address}{ev.time ? ` · party ${formatTime(ev.time, timeFormat)}` : ''}{ev.setup_start ? ` · ${setupLabel(ev, timeFormat)}` : ''}</div>}
                     <div className="mt-1">
                       {groupItems(block.items).map(item => (
                         <div key={item.key} className="px-2">

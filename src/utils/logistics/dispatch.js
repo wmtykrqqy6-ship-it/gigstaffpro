@@ -53,6 +53,18 @@ export function eventWindow(event) {
   return { start, end };
 }
 
+// The event's setup window (events.setup_start / setup_end): when the crew
+// can get in and must be set up by. A single setup time (no end) is a
+// zero-length window. null when no setup time is set.
+export function setupWindow(event) {
+  const start = toMinutes(event?.setup_start);
+  if (start == null) return null;
+  let end = toMinutes(event.setup_end);
+  if (end == null) end = start;
+  if (end < start) end += 1440;
+  return { start, end };
+}
+
 const overlaps = (a, b) => a && b && a.start < b.end && b.start < a.end;
 
 export function formatMinutes(min) {
@@ -229,10 +241,11 @@ export function dealingShifts(workerIds, assignments = [], eventsById = {}, date
 }
 
 // Default stops when an event is first added to a run: a delivery on the
-// load, a pickup at the event's end time, and -- if a team member is already
+// load (in the event's setup window, if it has one), a pickup at the
+// event's end time, and -- if a team member is already
 // staffed on it -- a work stop covering the party (the truck stays parked).
 export function defaultStopsForEvent(event, { teamDealing = false } = {}) {
-  const stops = [{ stop_type: 'deliver', event_id: event.id, scheduled_start: null, scheduled_end: null }];
+  const stops = [{ stop_type: 'deliver', event_id: event.id, scheduled_start: event.setup_start || null, scheduled_end: event.setup_end || null }];
   if (teamDealing) {
     stops.push({ stop_type: 'work', event_id: event.id, scheduled_start: event.time || null, scheduled_end: event.end_time || null });
   }
@@ -331,6 +344,7 @@ export function computeDayConflicts(input) {
     const needsTruck = ALLOCATABLE_CLASSES.some(c => required[c] > 0);
     const evStops = stops.filter(s => s.event_id === ev.id);
     const window = eventWindow(ev);
+    const setup = setupWindow(ev);
 
     if (needsTruck && !status.anyAllocated && !evStops.length) {
       push('error', 'no-truck', `${ev.name} has no truck assigned`, { eventId: ev.id });
@@ -364,6 +378,19 @@ export function computeDayConflicts(input) {
       }
       if (s.stop_type === 'deliver' && sw.end > window.start) {
         push('warning', 'late-delivery', `Delivery to ${ev.name} runs past the event start (${formatMinutes(window.start)})`, { runId: s.run_id, eventId: ev.id, stopId: s.id });
+      }
+    }
+    // Delivery vs. the setup window (can't get in before it starts; a
+    // window with an end means be set up by then).
+    for (const s of evStops) {
+      if (s.stop_type !== 'deliver' || !setup) continue;
+      const sw = stopWindow(s);
+      if (!sw) continue;
+      if (sw.start < setup.start) {
+        push('warning', 'early-delivery', `Delivery to ${ev.name} is at ${formatMinutes(sw.start)}, before setup starts (${formatMinutes(setup.start)})`, { runId: s.run_id, eventId: ev.id, stopId: s.id });
+      }
+      if (ev.setup_end && sw.end > setup.end) {
+        push('warning', 'late-setup', `Delivery to ${ev.name} runs past the setup window (set up by ${formatMinutes(setup.end)})`, { runId: s.run_id, eventId: ev.id, stopId: s.id });
       }
     }
   }

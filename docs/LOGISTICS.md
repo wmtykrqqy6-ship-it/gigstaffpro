@@ -183,6 +183,21 @@ Conflict checks (`computeDayConflicts`):
 All trucks run out of the Milwaukee warehouse and serve every market (confirmed 2026-09-28), so
 Logistics always shows every market's events and ignores the market switcher.
 
+## Setup time (2026-12-17)
+
+Each event can have a **setup time or window** (Edit Event > Setup Time:
+"from" and an optional "to"), stored as `events.setup_start` /
+`events.setup_end` (SQL `20261217130000_add_event_setup_window.sql`).
+"From" is when the crew can get in; "to", if set, is when setup must be done.
+
+- When an event is first put on a truck, its delivery stop starts in the
+  setup window (`defaultStopsForEvent`). Times already planned don't change.
+- Dispatch warnings: `early-delivery` (delivery before setup starts) and
+  `late-setup` (delivery runs past the setup end). The `late-delivery`
+  warning (past the party start) is unchanged.
+- Shown as "Setup 3:00 PM–5:00 PM" on the Dispatch board, the load sheet,
+  and the crew's route on the delivery stop (`src/utils/setupTime.js`).
+
 ## Field views (phase 3)
 
 **Item lists per trip.** The plan stores table counts per size class; `splitEventAcrossLoads` turns that
