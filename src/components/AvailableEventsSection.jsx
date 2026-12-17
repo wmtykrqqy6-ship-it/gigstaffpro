@@ -8,6 +8,7 @@ import { useToast } from './ui/Toast';
 import { paidHours, computePay } from '../utils/payHelpers';
 import { canSelfBookDuringWindow, localPriorityActive, localPriorityTimeLeft } from '../utils/localPriority';
 import { isLateBooking } from '../utils/rankAccess';
+import { hiddenBecauseFull, eventFullness } from '../utils/eventFull';
 
 const AvailableEventsSection = ({ currentWorker, workers = [], events, assignments, rankAccessDays, timeFormat, paymentTrackingEnabled, eventPaymentSettings, payRates, travelTiers = [], bonuses = {}, locationPayRates = {}, locations = [], getEffectiveRate, minHoursRule = null, onReloadAssignments }) => {
     const confirm = useConfirm();
@@ -177,6 +178,13 @@ const AvailableEventsSection = ({ currentWorker, workers = [], events, assignmen
               return false;
           }
 
+          // Full events (every spot and standby slot taken, or marked Full by
+          // an admin) disappear for anyone not already on them, so workers
+          // only see events they can still get on. See docs/EVENT_FULL.md.
+          if (hiddenBecauseFull(event, assignments, currentWorker.id)) {
+              return false;
+          }
+
           // Hide invite-only events unless worker is already assigned
           if (event.invite_only) {
             const isAssigned = assignments.some(a =>
@@ -277,6 +285,13 @@ const AvailableEventsSection = ({ currentWorker, workers = [], events, assignmen
 
 
           if (currentApproved >= maxCount) {
+            const fullness = eventFullness(event, assignments);
+            if (fullness.markedFull || fullness.standbyFull) {
+              notify(fullness.standbyLimit === 0 || fullness.markedFull
+                ? `Sorry, the ${position} position for "${event.name}" is full.`
+                : `Sorry, the ${position} position for "${event.name}" is full and its standby list is full too.`);
+              return;
+            }
             const joinStandby = await confirm(
               `⚠️ POSITION FULL!\n\n` +
               `Sorry, the ${position} position for "${event.name}" has already been filled.\n\n` +

@@ -38,6 +38,7 @@ Stack:
 - `docs/QUOTES.md` — quotes and availability (CRM Phase 2): pricing rules, the price list (Settings > Prices), and the build order.
 - `docs/PAYMENTS.md` — deposits, balances and tips on booked quotes (CRM Phase 3): payment record, provider choice, build order.
 - `docs/LOCAL_PRIORITY.md` — "Local crew first": new events open only to workers whose primary market is the event's for 48 hours, then to everyone.
+- `docs/EVENT_FULL.md` — full events: standby limit per event (default 2) and the admin "Mark Full" switch; full events are hidden from workers who aren't on them.
 - `docs/TIME_CLOCK.md` — time clock for the delivery and warehouse crew: clock in/out in the worker portal, admin approval, pay through Payments.
 - `docs/WORKER_CANCELLATIONS.md` — "Can't make it": workers cancel in the app 7+ days out; inside 7 days it's a request an admin approves on the Dashboard; the office is emailed, and every worker email says to call or text the office phone (Settings > System).
 - `docs/SORT_BY_PROXIMITY.md` — "Sort by proximity" in Assign and Invite Workers: driving miles from each worker's home address to the event.

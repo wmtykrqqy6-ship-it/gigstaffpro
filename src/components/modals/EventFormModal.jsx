@@ -16,6 +16,7 @@ import QuarterHourInput from '../ui/QuarterHourInput';
 import { roundToQuarterHour } from '../../utils/dateHelpers';
 import { useToast } from '../ui/Toast';
 import { computeLocalPriorityUntil, localPriorityActive, localPriorityTimeLeft, nearestLocationId, LOCAL_PRIORITY_HOURS } from '../../utils/localPriority';
+import { DEFAULT_STANDBY_LIMIT, standbyLimit } from '../../utils/eventFull';
 
 // Shared by AddEventModal.jsx and EditEventModal.jsx (both now thin wrappers
 // around this) -- create vs. edit mode is determined entirely by whether
@@ -60,6 +61,8 @@ export default function EventFormModal({
     client_id: null,
     invite_only: false,
     staffing_mode: 'approval',
+    standby_limit: DEFAULT_STANDBY_LIMIT,
+    marked_full: false,
     flat_pay_amount: '',
     meeting_point_description: '',
     meeting_point_url: '',
@@ -203,6 +206,8 @@ export default function EventFormModal({
       client_id: event.client_id || null,
       invite_only: event.invite_only || false,
       staffing_mode: event.staffing_mode === 'first-come' ? 'first-come' : 'approval',
+      standby_limit: standbyLimit(event),
+      marked_full: !!event.marked_full,
       flat_pay_amount: event.flat_pay_amount != null ? String(event.flat_pay_amount) : '',
       meeting_point_description: event.meeting_point_description || '',
       meeting_point_url: event.meeting_point_url || '',
@@ -443,6 +448,7 @@ export default function EventFormModal({
         client_id: clientId,
         warehouse_id: warehouseId,
         flat_pay_amount: formData.flat_pay_amount === '' ? null : parseFloat(formData.flat_pay_amount),
+        standby_limit: standbyLimit(formData),
       };
 
       let insertedId = null;
@@ -505,7 +511,7 @@ export default function EventFormModal({
       name: '', client: '', client_contact: '', date: '', time: '', end_time: '',
       venue: '', room: '', address: '', positions: [], dress_code: '', parking: '',
       notes: '', status: STATUS.EVENT.CONFIRMED, host_worker_id: null, location_id: null,
-      client_id: null, invite_only: false, staffing_mode: 'approval', flat_pay_amount: '',
+      client_id: null, invite_only: false, staffing_mode: 'approval', standby_limit: DEFAULT_STANDBY_LIMIT, marked_full: false, flat_pay_amount: '',
       meeting_point_description: '', meeting_point_url: '', meeting_point_lat: null, meeting_point_lng: null
     });
     setShowSaveVenuePrompt(false);
@@ -1047,6 +1053,37 @@ export default function EventFormModal({
                   </button>
                 </div>
               ) : null)}
+              {/* Standby limit + Full switch -- see docs/EVENT_FULL.md */}
+              <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
+                <p className="text-sm font-medium text-gray-800 mb-1">Standby &amp; Full</p>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="standby-limit" className="text-sm text-gray-700">Standby spots</label>
+                  <input
+                    id="standby-limit"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={formData.standby_limit}
+                    onChange={(e) => setFormData({ ...formData, standby_limit: e.target.value === '' ? '' : Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                    className="w-20 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-sm"
+                  />
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Once every spot is filled and this many workers are on standby, the event disappears for everyone else (and no more "new shift" emails go out). 0 = no standby list.
+                </p>
+                <label className="flex items-start gap-2 text-sm font-medium text-gray-800 mt-3">
+                  <input
+                    type="checkbox"
+                    checked={!!formData.marked_full}
+                    onChange={(e) => setFormData({ ...formData, marked_full: e.target.checked })}
+                    className="mt-0.5"
+                  />
+                  <span>Mark Full now</span>
+                </label>
+                <p className="text-xs text-gray-500 mt-1 ml-6">
+                  Closes the event early: workers who aren't already on it stop seeing it. You can still invite or assign anyone.
+                </p>
+              </div>
               {/* Flat Event Pay (optional) */}
               <div className="p-3 bg-gray-50 rounded-lg border border-gray-200">
                 <p className="text-sm font-medium text-gray-800 mb-1">Flat Event Pay (optional)</p>

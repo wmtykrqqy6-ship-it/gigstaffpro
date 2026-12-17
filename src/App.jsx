@@ -1181,6 +1181,25 @@ setAppPositions(storedPositions);
     }
   };
 
+  // Admin "Full" switch (docs/EVENT_FULL.md): closes an event early so
+  // workers who aren't on it stop seeing it. Reopen puts it back.
+  const toggleEventFull = async (event) => {
+    const next = !event.marked_full;
+    try {
+      const { error } = await supabase
+        .from('events')
+        .update({ marked_full: next })
+        .eq('id', event.id);
+      if (error) throw error;
+      loadEvents();
+      notify(next
+        ? `${event.name} is marked Full. Workers who aren't on it won't see it.`
+        : `${event.name} is open again.`);
+    } catch (error) {
+      notify('Error updating event: ' + error.message);
+    }
+  };
+
   const renderView = () => {
     // Worker mode - show worker portal instead of admin views
     if (userRole === 'worker') {
@@ -1289,6 +1308,7 @@ setAppPositions(storedPositions);
             setShowMessageStaff(true);
           }}
           onDeleteEvent={deleteEvent}
+          onToggleFull={toggleEventFull}
         />
       );
     }

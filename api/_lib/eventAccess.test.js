@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inviteOnlyBlock, rankWindowBlock, parseRankAccessDays, daysUntilEventDate, DEFAULT_RANK_ACCESS_DAYS } from './eventAccess.js';
+import { inviteOnlyBlock, rankWindowBlock, parseRankAccessDays, daysUntilEventDate, DEFAULT_RANK_ACCESS_DAYS, fullEventBlock } from './eventAccess.js';
 
 const now = new Date('2026-12-16T18:00:00Z');
 const later = '2026-12-20T00:00:00Z';
@@ -65,5 +65,37 @@ describe('parseRankAccessDays', () => {
     expect(parseRankAccessDays('{"1":0,"2":30}')).toEqual({ 1: 0, 2: 30 });
     expect(parseRankAccessDays(null)).toBe(DEFAULT_RANK_ACCESS_DAYS);
     expect(parseRankAccessDays('not json')).toBe(DEFAULT_RANK_ACCESS_DAYS);
+  });
+});
+
+describe('fullEventBlock', () => {
+  const event = { id: 'e1', positions: [{ key: 'blackjack', count: 1 }] };
+  const approved = { event_id: 'e1', worker_id: 'w1', position: 'blackjack', status: 'approved' };
+  const standby = (id) => ({ event_id: 'e1', worker_id: id, position: 'blackjack', status: 'standby' });
+
+  it('allows sign-ups while there is room', () => {
+    expect(fullEventBlock(event, [])).toBeNull();
+    expect(fullEventBlock(event, [approved], { positionFull: true })).toBeNull();
+    expect(fullEventBlock(event, [approved, standby('s1')], { positionFull: true })).toBeNull();
+  });
+  it('refuses once every spot and standby slot is taken', () => {
+    const r = fullEventBlock(event, [approved, standby('s1'), standby('s2')], { positionFull: true });
+    expect(r.status).toBe(403);
+    expect(r.body.error).toBe('This event is full.');
+  });
+  it('refuses standby for a full position once the list is at the limit', () => {
+    const twoSpots = { ...event, positions: [{ key: 'blackjack', count: 1 }, { key: 'host', count: 1 }] };
+    const r = fullEventBlock(twoSpots, [approved, standby('s1'), standby('s2')], { positionFull: true });
+    expect(r.status).toBe(403);
+    expect(r.body.error).toMatch(/standby list is full/);
+    // ...but the open host spot can still be taken
+    expect(fullEventBlock(twoSpots, [approved, standby('s1'), standby('s2')], { positionFull: false })).toBeNull();
+  });
+  it('refuses everything when an admin marked it Full', () => {
+    expect(fullEventBlock({ ...event, marked_full: true }, []).status).toBe(403);
+  });
+  it('with a limit of 0 refuses standby', () => {
+    const twoSpots = { ...event, standby_limit: 0, positions: [{ key: 'blackjack', count: 1 }, { key: 'host', count: 1 }] };
+    expect(fullEventBlock(twoSpots, [approved], { positionFull: true }).body.error).toBe('This position is full.');
   });
 });
