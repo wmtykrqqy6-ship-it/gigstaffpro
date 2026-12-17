@@ -28,6 +28,8 @@
 //      3. a truck not used yet that day (priority order: Yellow, Black, White).
 //    If nothing is green, the first option that fits with a squeeze (yellow).
 //    A party too big for any one truck is split across new trucks.
+//  - Each truck's last trip then slides as late as its windows allow, so the
+//    last setup finishes right before its party (crew isn't sitting around).
 //  - Pickups at the party's end time; a second pickup on the same truck waits
 //    for the first to finish plus the drive.
 //  - Personal vehicles are never chosen; they stay a hand decision.
@@ -282,6 +284,8 @@ export function planDay(input) {
     for (const trip of v.trips.slice().sort((a, b) => a.sequence - b.sequence)) {
       if (!trip.route.length) continue;
       if (!trip.timed) {
+        // Nothing on it timed by hand: the planner may also move it later.
+        trip.movable = trip.depart == null && trip.route.every(r => r.arrive == null && r.finish == null);
         const first = trip.route[0];
         const firstEv = dayEventById[first.eventId] || eventsById[first.eventId] || {};
         let depart = trip.depart;
@@ -289,7 +293,8 @@ export function planDay(input) {
           const w = deliveryWindow(firstEv, dropOf(first.eventId));
           depart = (first.arrive ?? w.target) - drive('warehouse', first.eventId);
           if (back != null) depart = Math.max(depart, back + settings.load_minutes);
-          out.loadUpdates.push({ load_id: trip.ref.id, depart_time: minutesToTime(depart) });
+          trip.loadOut = { load_id: trip.ref.id, depart_time: minutesToTime(depart) };
+          out.loadUpdates.push(trip.loadOut);
           trip.depart = depart;
         }
         let t = depart;
@@ -306,7 +311,10 @@ export function planDay(input) {
             r.finish = r.arrive + dropOf(r.eventId);
             patch.scheduled_end = minutesToTime(r.finish);
           }
-          if (Object.keys(patch).length && r.stopId) out.stopUpdates.push({ stop_id: r.stopId, patch });
+          if (Object.keys(patch).length && r.stopId) {
+            out.stopUpdates.push({ stop_id: r.stopId, patch });
+            r.patch = patch;
+          }
           t = r.finish;
           prev = r.eventId;
         }
@@ -379,11 +387,12 @@ export function planDay(input) {
       if (counts[c] > 0) out.allocations.push({ load: trip.ref, event_id: ev.id, size_class: c, quantity: counts[c] });
     }
     trip.counts = sumCounts(trip.counts, counts);
-    trip.route.push({ eventId: ev.id, arrive: timing.arrive, finish: timing.finish });
-    out.stops.push({
+    const outStop = {
       run: vehicle.ref, load: trip.ref, event_id: ev.id, stop_type: 'deliver',
       scheduled_start: minutesToTime(timing.arrive), scheduled_end: minutesToTime(timing.finish)
-    });
+    };
+    trip.route.push({ eventId: ev.id, arrive: timing.arrive, finish: timing.finish, outStop });
+    out.stops.push(outStop);
   };
 
   const writeEvening = (vehicle, ev) => {
@@ -412,10 +421,11 @@ export function planDay(input) {
     const sequence = vehicle.trips.reduce((m, t) => Math.max(m, t.sequence), 0) + 1;
     const trip = {
       ref: { key }, sequence, counts: Object.fromEntries(ALLOCATABLE_CLASSES.map(c => [c, 0])),
-      route: [], depart: timing.depart, timed: true, isNew: true
+      route: [], depart: timing.depart, timed: true, isNew: true, movable: true
     };
     vehicle.trips.push(trip);
-    out.newLoads.push({ key, run: vehicle.ref, sequence, depart_time: minutesToTime(timing.depart) });
+    trip.loadOut = { key, run: vehicle.ref, sequence, depart_time: minutesToTime(timing.depart) };
+    out.newLoads.push(trip.loadOut);
     return trip;
   };
 
@@ -471,7 +481,9 @@ export function planDay(input) {
         trip = pick.trip;
         trip.depart = pick.timing.depart;
         trip.timed = true;
-        out.loadUpdates.push({ load_id: trip.ref.id, depart_time: minutesToTime(pick.timing.depart) });
+        trip.movable = true;
+        trip.loadOut = { load_id: trip.ref.id, depart_time: minutesToTime(pick.timing.depart) };
+        out.loadUpdates.push(trip.loadOut);
       } else trip = newTrip(vehicle, pick.timing);
       writeDelivery(vehicle, trip, ev, required, pick.timing);
       writeEvening(vehicle, ev);
@@ -510,6 +522,41 @@ export function planDay(input) {
       eventId: ev.id, truckIds: parts.map(p => p.truck.id),
       squeezed: parts.some(p => checkLoadCapacity(p.truck, p.taken).status === 'yellow'), split: true
     });
+  }
+
+  // ---- Last trip of the day as late as it can go ----
+  // Dylan, 2026-12-17: "we want to set up the last event closest to the event
+  // start time, that way the crew isn't sitting around." Each truck's last
+  // trip (if the planner set its times) slides later, working back from its
+  // last stop: that stop finishes at the latest its window allows (setup end,
+  // or 30 min before the party), each earlier stop finishes just in time to
+  // drive to the next, and the trip leaves just in time for its first stop.
+  for (const v of vehicles) {
+    const last = v.trips.filter(t => t.route.length).sort((a, b) => b.sequence - a.sequence)[0];
+    if (!last || !last.movable) continue;
+    let nextArrive = Infinity;
+    let nextId = null;
+    for (let i = last.route.length - 1; i >= 0; i--) {
+      const r = last.route[i];
+      const ev = dayEventById[r.eventId] || eventsById[r.eventId] || {};
+      const drop = r.finish - r.arrive;
+      let cap = deliveryWindow(ev, dropOf(r.eventId)).latestFinish;
+      if (nextId) cap = Math.min(cap, nextArrive - drive(r.eventId, nextId));
+      if (cap > r.finish) {
+        r.finish = cap;
+        r.arrive = cap - drop;
+        const times = { scheduled_start: minutesToTime(r.arrive), scheduled_end: minutesToTime(r.finish) };
+        if (r.outStop) Object.assign(r.outStop, times);
+        if (r.patch) Object.assign(r.patch, times);
+      }
+      nextArrive = r.arrive;
+      nextId = r.eventId;
+    }
+    const depart = last.route[0].arrive - drive('warehouse', last.route[0].eventId);
+    if (depart > last.depart) {
+      last.depart = depart;
+      if (last.loadOut) last.loadOut.depart_time = minutesToTime(depart);
+    }
   }
 
   // ---- Crew for new trucks ----

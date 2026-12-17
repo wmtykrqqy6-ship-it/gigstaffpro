@@ -68,14 +68,15 @@ describe('settings and helpers', () => {
 });
 
 describe('planDay', () => {
-  it('puts a small party on Yellow, leaving in time for the setup start', () => {
+  it('puts a small party on Yellow, finishing setup at the end of its window', () => {
     const party = ev('A', { setup_start: '16:00', setup_end: '18:00' });
     const plan = run({ events: [party], equipmentByEvent: { A: bj(6) } });
     expect(plan.newRuns).toHaveLength(1);
     expect(plan.newRuns[0].truck_id).toBe('tY');
-    expect(plan.newLoads[0].depart_time).toBe('15:30');
+    // Last trip of the day runs as late as it can (crew isn't sitting around).
+    expect(plan.newLoads[0].depart_time).toBe('16:30');
     const deliver = plan.stops.find(s => s.stop_type === 'deliver');
-    expect(deliver).toMatchObject({ event_id: 'A', scheduled_start: '16:00', scheduled_end: '17:00' });
+    expect(deliver).toMatchObject({ event_id: 'A', scheduled_start: '17:00', scheduled_end: '18:00' });
     const pickup = plan.stops.find(s => s.stop_type === 'pickup');
     expect(pickup.scheduled_start).toBe('23:00');
     expect(plan.allocations).toEqual([{ load: { key: plan.newLoads[0].key }, event_id: 'A', size_class: 'blackjack', quantity: 6 }]);
@@ -89,8 +90,9 @@ describe('planDay', () => {
     expect(plan.newRuns).toHaveLength(1);
     expect(plan.newLoads).toHaveLength(1);
     const delivers = plan.stops.filter(s => s.stop_type === 'deliver').map(s => [s.event_id, s.scheduled_start]);
-    // A (deadline first) then B: A 14:00-14:30 (easy), drive 30, B at 15:00.
-    expect(delivers).toEqual([['A', '14:00'], ['B', '15:00']]);
+    // A (deadline first) then B. Slid late: B finishes at its 17:00 setup end
+    // (16:30-17:00); A finishes at its 15:00 setup end.
+    expect(delivers).toEqual([['A', '14:30'], ['B', '16:30']]);
   });
 
   it('uses a reload trip when the truck can get back in time', () => {
@@ -128,7 +130,27 @@ describe('planDay', () => {
     const party = ev('A', { setup_start: '16:00', setup_end: '19:00', dropoff_difficulty: 'hard' });
     const plan = run({ events: [party], equipmentByEvent: { A: bj(2) } });
     const deliver = plan.stops.find(s => s.stop_type === 'deliver');
-    expect(deliver.scheduled_end).toBe('18:00');
+    expect(deliver.scheduled_start).toBe('17:00');
+    expect(deliver.scheduled_end).toBe('19:00');
+  });
+
+  it('with no setup time, the last drop-off finishes 30 minutes before the party', () => {
+    const plan = run({ events: [ev('A', { time: '18:00' })], equipmentByEvent: { A: bj(6) } });
+    expect(plan.stops.find(s => s.stop_type === 'deliver')).toMatchObject({ scheduled_start: '16:30', scheduled_end: '17:30' });
+    expect(plan.newLoads[0].depart_time).toBe('16:00');
+  });
+
+  it("doesn't move a trip whose times were set by hand", () => {
+    const day = {
+      runs: [{ id: 'r1', truck_id: 'tY', worker1_id: 'w1', worker2_id: 'w2' }],
+      loads: [{ id: 'l1', run_id: 'r1', sequence: 1, depart_time: '14:30' }],
+      allocations: [{ load_id: 'l1', event_id: 'A', size_class: 'blackjack', quantity: 3 }],
+      stops: [{ id: 's1', run_id: 'r1', load_id: 'l1', event_id: 'A', stop_type: 'deliver', sequence: 1, scheduled_start: '15:00', scheduled_end: '15:30' }]
+    };
+    const plan = run({ events: [ev('A'), ev('B')], equipmentByEvent: { A: bj(3), B: bj(2) }, day });
+    expect(plan.stops.find(s => s.stop_type === 'deliver').scheduled_start).toBe('16:00');
+    expect(plan.loadUpdates).toEqual([]);
+    expect(plan.stopUpdates).toEqual([]);
   });
 
   it("reports a party that can't be dropped off in its window", () => {
