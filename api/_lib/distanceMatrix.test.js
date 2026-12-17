@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBatchRequest, matrixUrl, milesFromMatrix, MAX_ORIGINS } from './distanceMatrix.js';
+import { parseBatchRequest, matrixUrl, milesFromMatrix, minutesFromMatrix, MAX_ORIGINS } from './distanceMatrix.js';
 
 describe('parseBatchRequest', () => {
   it('accepts origins and a destination', () => {
@@ -29,5 +29,15 @@ describe('milesFromMatrix', () => {
       { elements: [{ status: 'NOT_FOUND' }] },
     ] };
     expect(milesFromMatrix(data, 3)).toEqual([10, null, null]);
+  });
+});
+
+describe('minutesFromMatrix', () => {
+  it('converts seconds to whole minutes and nulls unroutable rows', () => {
+    const data = { rows: [
+      { elements: [{ status: 'OK', duration: { value: 1830 } }] },
+      { elements: [{ status: 'ZERO_RESULTS' }] },
+    ] };
+    expect(minutesFromMatrix(data, 3)).toEqual([31, null, null]);
   });
 });

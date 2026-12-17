@@ -1335,6 +1335,7 @@ setAppPositions(storedPositions);
           workers={workers}
           assignments={assignments}
           timeFormat={timeFormat}
+          locations={locations}
           onEventsChanged={loadEvents}
         />
       );

@@ -21,6 +21,7 @@ Goodshuffle pull sheet PDFs as the data source (Goodshuffle has no API).
 | Catalog name → size class (built from the price list) | `src/utils/logistics/catalog.js` |
 | Import matching + equipment diff | `src/utils/logistics/importMatch.js` |
 | Dispatch: allocations, stop order, conflicts (pure, tested) | `src/utils/logistics/dispatch.js` |
+| Plan this day for me (pure, tested) + drive times | `src/utils/logistics/autoPlan.js`, `src/utils/logistics/driveTimes.js` |
 | Field views: per-trip item lists, load sheet order, returns (pure, tested) | `src/utils/logistics/fieldViews.js` |
 | Crew check-off endpoint logic (tested) | `api/_lib/routeActions.js` (actions `routeCheck`, `routeStopStatus` in `api/worker-actions.js`) |
 | UI | `src/components/views/LogisticsView.jsx`, `src/components/logistics/*` |
@@ -121,7 +122,7 @@ allocations will need this to become an in-place update so allocations survive.
 
 ## Dispatch board (phase 2)
 
-Logistics → **Dispatch**. One day at a time, one column per active truck.
+Logistics → **Plan the day** (was "Dispatch"; simplified 2026-12-17, see "Plan this day for me" below). One day at a time.
 
 - **Edit Event → Delivery & pickup:** the same delivery / dealing / pickup times per vehicle, editable
   there too (`EventDeliveryTimes.jsx`, saves straight to `run_stops`). Warns if the event's date was
@@ -197,6 +198,40 @@ Each event can have a **setup time or window** (Edit Event > Setup Time:
   warning (past the party start) is unchanged.
 - Shown as "Setup 3:00 PM–5:00 PM" on the Dispatch board, the load sheet,
   and the crew's route on the delivery stop (`src/utils/setupTime.js`).
+
+## Plan this day for me (2026-12-17)
+
+Dylan found the dispatch board confusing and asked for auto routing: "it looks at delivery windows
+and chooses for me". The Logistics tab is now **Plan the day**:
+
+- **Parties this day:** one row per party (setup time, party time, tables, drop-off level) with a
+  truck dropdown. Picking a truck puts the party on it (or moves it there); "Take it off the truck"
+  removes it. A party split across vehicles shows "Split: Yellow + White" (change it under the truck).
+- **Plan this day for me** (shown while any party needs a truck) plans every party not on a truck
+  yet. It only adds: what is already planned is never moved. **Start over** clears the day's
+  vehicles and plans everything again.
+- **Truck cards** show the crew, each trip's leave time, a "How full" bar (fullest zone), what to unload
+  first, and the stops in order with times. **Change times, tables or order** opens the old detailed
+  editor (times, Move to, +/− tables, route order, reload trips, the trip's leave time).
+- Problems are listed once, under the parties.
+
+Planner rules (`src/utils/logistics/autoPlan.js`, tested):
+
+| Rule | Detail |
+|---|---|
+| Drop-off time | Each event has **Drop-off takes** (Edit Event): Easy / Normal / Hard, default 30 / 60 / 120 min (Logistics > Trucks). Blank = the last choice at the same address (Dylan: some venues are hard whatever the size), else Easy for 4 tables or fewer, Normal above. |
+| Window | Arrive no earlier than the setup start, finish by the setup end. Single setup time: arrive at that time. No setup time: finish 30 min before the party, aiming to arrive 30 min before that. |
+| Order | Parties with the earliest deadline first. |
+| Truck choice | First option where the truck fits normally (green): end of a trip already going out → a reload trip on a truck already out (leaves once it's back + loading time, default 45 min) → a truck not used yet, Yellow, Black, White. If nothing is green, the first tight fit (yellow). Too big for one truck → split across the free trucks, biggest first. |
+| Pickups | At the party's end time; a second pickup on the same truck waits for the first one plus the drive. |
+| Crew | New trucks get the best-ranked Set Up Driver and Set Up who aren't on another vehicle or dealing that day (only once the Set Up Driver position exists). Empty spots on trucks it loads are filled the same way; picked crews are never replaced. |
+| Personal vehicles | Never chosen automatically. |
+| Drive times | Google driving minutes between the warehouse and every party (POST `/api/get-distance` now also returns `minutes`), remembered in the browser for 30 days (`driveTimes.js`). A pair that can't be looked up is guessed at 30 min and the summary says so. |
+
+The warehouse address is set under Logistics > Trucks (blank = the Milwaukee market's address).
+Settings live in the `settings` row `logistics_planning`. Migration
+`20261217140000_add_auto_plan_fields.sql` adds `events.dropoff_difficulty` and `run_loads.depart_time`
+(when a trip leaves the warehouse).
 
 ## Field views (phase 3)
 

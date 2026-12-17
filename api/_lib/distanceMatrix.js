@@ -34,3 +34,15 @@ export function milesFromMatrix(data, count) {
     return Math.round(el.distance.value / 1609.34);
   });
 }
+
+// Same shape, driving time: whole minutes, or null when unroutable. Used by
+// Logistics "Plan this day for me" (drive times between the warehouse and
+// the day's parties).
+export function minutesFromMatrix(data, count) {
+  const rows = Array.isArray(data?.rows) ? data.rows : [];
+  return Array.from({ length: count }, (_, i) => {
+    const el = rows[i]?.elements?.[0];
+    if (!el || el.status !== 'OK' || !Number.isFinite(el.duration?.value)) return null;
+    return Math.round(el.duration.value / 60);
+  });
+}

@@ -51,6 +51,7 @@ export default function EventFormModal({
     end_time: '',
     setup_start: '',
     setup_end: '',
+    dropoff_difficulty: '',
     venue: '',
     room: '',
     address: '',
@@ -198,6 +199,7 @@ export default function EventFormModal({
       end_time: roundToQuarterHour((event.end_time || '').slice(0, 5)),
       setup_start: roundToQuarterHour((event.setup_start || '').slice(0, 5)),
       setup_end: roundToQuarterHour((event.setup_end || '').slice(0, 5)),
+      dropoff_difficulty: event.dropoff_difficulty || '',
       venue: event.venue || '',
       room: event.room || '',
       address: event.address || '',
@@ -461,6 +463,7 @@ export default function EventFormModal({
         standby_limit: standbyLimit(formData),
         setup_start: formData.setup_start || null,
         setup_end: formData.setup_end || null,
+        dropoff_difficulty: formData.dropoff_difficulty || null,
       };
 
       let insertedId = null;
@@ -521,7 +524,7 @@ export default function EventFormModal({
   const closeAndReset = () => {
     setFormData({
       name: '', client: '', client_contact: '', date: '', time: '', end_time: '',
-      setup_start: '', setup_end: '', venue: '', room: '', address: '', positions: [], dress_code: '', parking: '',
+      setup_start: '', setup_end: '', dropoff_difficulty: '', venue: '', room: '', address: '', positions: [], dress_code: '', parking: '',
       notes: '', status: STATUS.EVENT.CONFIRMED, host_worker_id: null, location_id: null,
       client_id: null, invite_only: false, staffing_mode: 'approval', standby_limit: DEFAULT_STANDBY_LIMIT, marked_full: false, flat_pay_amount: '',
       meeting_point_description: '', meeting_point_url: '', meeting_point_lat: null, meeting_point_lng: null
@@ -728,6 +731,24 @@ export default function EventFormModal({
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
                       When the crew can get in and set up. Leave the second time blank for a single setup time. Shows on the Logistics plan and the crew&apos;s route.
+                    </p>
+                  </div>
+
+                  {/* How long the drop-off takes here, for "Plan this day for me" (docs/LOGISTICS.md). */}
+                  <div className="md:col-span-2 min-w-0">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Drop-off takes</label>
+                    <select
+                      value={formData.dropoff_difficulty}
+                      onChange={(e) => setFormData(f => ({ ...f, dropoff_difficulty: e.target.value }))}
+                      className="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-red-500"
+                    >
+                      <option value="">Automatic (same as last time at this venue, else by size)</option>
+                      <option value="easy">Easy venue (quick drop-off)</option>
+                      <option value="normal">Normal</option>
+                      <option value="hard">Hard venue (long carry, stairs, loading dock…)</option>
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Used by Logistics &gt; Plan this day for me. Minutes for each level are under Logistics &gt; Trucks. Set it once for a venue and later parties there use it too.
                     </p>
                   </div>
                 </div>
