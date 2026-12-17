@@ -49,7 +49,7 @@
 
 - `npm run dev` (Vite), `npm run build`, `npm run preview`, `npm test` (Vitest, single run), `npm run test:watch`.
 - Vitest config: node environment, `src/**/*.test.js` and `api/**/*.test.js`. Tests sit next to the code they cover.
-- No browser/E2E tests: UI changes are checked by build + server-side rendering only, then by hand on the live site.
+- Click-through tests (Playwright, `npm run test:e2e`, added 2026-12-11): open every admin menu page, every Settings tab, the login screens and the worker portal in a real browser against fake data, and fail on a crash or blank page. They run in CI on every PR. See `docs/SMOKE_TESTS.md`. They check that screens open, not that buttons save correctly.
 
 ---
 
@@ -145,4 +145,4 @@
 
 1. **Real worker sessions** — verify worker identity server-side in `api/worker-actions.js`; finish moving workers off legacy PINs.
 2. **Remove the hardcoded Supabase URL/anon key** from the 4 remaining files; consider rotating the key.
-3. **Widen the safety net** — add a linter and a few browser smoke tests (e.g. Playwright) for the main flows; current tests cover logic, not the UI.
+3. **Widen the safety net** — add a linter. (Browser click-through tests for the main screens: done 2026-12-11, `docs/SMOKE_TESTS.md`.)

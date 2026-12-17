@@ -19,3 +19,7 @@ Thumbs.db
 
 # Local database backups
 database-backup/
+
+# Click-through test output
+test-results
+playwright-report

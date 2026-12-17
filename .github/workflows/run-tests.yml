@@ -15,3 +15,24 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npm test
+
+  # Click-through tests: build the site and open every main screen in a real
+  # browser against fake data (see docs/SMOKE_TESTS.md). No secrets needed.
+  click-through:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: click-through-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 14
