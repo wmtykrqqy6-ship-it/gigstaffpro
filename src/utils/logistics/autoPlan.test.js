@@ -218,3 +218,84 @@ describe('planDay', () => {
     });
   });
 });
+
+// A real day (2026-12-11, names changed): 8 parties, all three trucks already
+// carrying 5 of them from a hand plan with no drop-off times. The other 3 need
+// reload trips. Before the fix the planner gave up on all 3.
+describe('planDay on a busy day planned partly by hand', () => {
+  const T = (id, name, c, cs, r, p, b, priority) => ({ id, name, craps_capacity: c, craps_stretch: cs, roulette_capacity: r, poker_capacity: p, blackjack_capacity: b, priority, active: true, kind: 'truck' });
+  const trucks = [T('tY', 'Yellow', 1, 2, 2, 2, 10, 1), T('tB', 'Black', 2, 3, 2, 2, 14, 2), T('tW', 'White', 4, 4, 2, 2, 20, 3), { ...CAR, priority: 100 }];
+  const E = (id, time, end, ss, se) => ({ id, name: id, date: DATE, time, end_time: end, setup_start: ss, setup_end: se, address: `${id} Ave` });
+  const events = [
+    E('p1', '19:30', '22:30', '09:00:00', '18:00:00'),
+    E('p2', '20:00', '23:00', '15:00:00', '18:00:00'),
+    E('p3', '18:30', '21:30', '15:00:00', '17:00:00'),
+    E('p4', '18:30', '21:30', '12:00:00', '13:00:00'),
+    E('p5', '18:30', '21:30', '10:00:00', '17:00:00'),
+    E('p6', '19:15', '22:15', '11:00:00', '14:00:00'),
+    E('p7', '19:00', '22:00', '11:00:00', '17:00:00'),
+    E('p8', '15:00', '18:00', '12:00:00', '15:00:00')
+  ];
+  const rows = (o) => Object.entries(o).map(([size_class, quantity]) => ({ size_class, quantity }));
+  const equipmentByEvent = {
+    p1: rows({ blackjack: 3, craps: 1, roulette: 1, poker: 1 }),
+    p2: rows({ blackjack: 6, craps: 2, roulette: 2 }),
+    p3: rows({ blackjack: 3, craps: 1, roulette: 1, poker: 1, chairs: 1, decor: 1 }),
+    p4: rows({ craps: 1, blackjack: 4, roulette: 1 }),
+    p5: rows({ blackjack: 4, craps: 1, roulette: 1, poker: 1 }),
+    p6: rows({ craps: 1, blackjack: 3, roulette: 1, poker: 1 }),
+    p7: rows({ blackjack: 4, poker: 2, roulette: 1, craps: 1 }),
+    p8: rows({ craps: 1, decor: 1, blackjack: 1 })
+  };
+  const alloc = (load_id, event_id) => equipmentByEvent[event_id].map(r => ({ load_id, event_id, ...r }));
+  const day = {
+    runs: [
+      { id: 'rY', truck_id: 'tY', worker2_id: 'w2' },
+      { id: 'rW', truck_id: 'tW' },
+      { id: 'rB', truck_id: 'tB' }
+    ],
+    loads: [{ id: 'lY', run_id: 'rY', sequence: 1 }, { id: 'lW', run_id: 'rW', sequence: 1 }, { id: 'lB', run_id: 'rB', sequence: 1 }],
+    allocations: [...alloc('lY', 'p4'), ...alloc('lW', 'p8'), ...alloc('lW', 'p7'), ...alloc('lW', 'p5'), ...alloc('lB', 'p6')],
+    stops: [
+      { id: 's1', run_id: 'rW', load_id: 'lW', event_id: 'p7', stop_type: 'deliver', sequence: 1 },
+      { id: 's2', run_id: 'rW', load_id: 'lW', event_id: 'p8', stop_type: 'deliver', sequence: 2 },
+      { id: 's3', run_id: 'rW', load_id: 'lW', event_id: 'p5', stop_type: 'deliver', sequence: 3 },
+      { id: 's4', run_id: 'rY', load_id: 'lY', event_id: 'p4', stop_type: 'deliver', sequence: 1 },
+      { id: 's5', run_id: 'rB', load_id: 'lB', event_id: 'p6', stop_type: 'deliver', sequence: 1 },
+      { id: 's6', run_id: 'rY', event_id: 'p4', stop_type: 'pickup', sequence: 2, scheduled_start: '21:30' },
+      { id: 's7', run_id: 'rB', event_id: 'p6', stop_type: 'pickup', sequence: 2, scheduled_start: '22:15' },
+      { id: 's8', run_id: 'rW', event_id: 'p8', stop_type: 'pickup', sequence: 4, scheduled_start: '18:00' },
+      { id: 's9', run_id: 'rW', event_id: 'p7', stop_type: 'pickup', sequence: 5, scheduled_start: '22:00' },
+      { id: 's10', run_id: 'rW', event_id: 'p5', stop_type: 'pickup', sequence: 6, scheduled_start: '21:30' }
+    ]
+  };
+
+  it('plans all three with reload trips and fills in the blank times', () => {
+    const plan = planDay({ date: DATE, events, equipmentByEvent, trucks, day, travel: flat(30) });
+    expect(plan.unplaced).toEqual([]);
+    expect(plan.placed.map(p => p.eventId).sort()).toEqual(['p1', 'p2', 'p3']);
+    expect(plan.newRuns).toEqual([]);
+    expect(plan.newLoads.length).toBeGreaterThan(0);
+    expect(plan.newLoads.every(l => l.sequence === 2)).toBe(true);
+    // Every hand-planned drop-off got times, and every trip a leave time.
+    expect(plan.stopUpdates.map(u => u.stop_id).sort()).toEqual(['s1', 's2', 's3', 's4', 's5']);
+    expect(plan.loadUpdates.map(u => u.load_id).sort()).toEqual(['lB', 'lW', 'lY']);
+    // Each new drop-off is inside its setup window.
+    for (const s of plan.stops.filter(x => x.stop_type === 'deliver')) {
+      const ev = events.find(e => e.id === s.event_id);
+      expect(s.scheduled_start >= ev.setup_start.slice(0, 5)).toBe(true);
+      expect(s.scheduled_end <= ev.setup_end.slice(0, 5)).toBe(true);
+    }
+  });
+
+  it("doesn't park a truck for hours outside a venue", () => {
+    const plan = planDay({ date: DATE, events, equipmentByEvent, trucks, day, travel: flat(30) });
+    // Black is done at noon; p3 can't get in until 3 PM, so it goes on a
+    // reload trip instead of riding along on Black's morning trip. p1 (open
+    // all day) does ride along.
+    const deliver = (id) => plan.stops.find(s => s.stop_type === 'deliver' && s.event_id === id);
+    expect(deliver('p3').load.key).toBeTruthy();
+    expect(deliver('p1').load).toEqual({ id: 'lB' });
+    expect(deliver('p1').scheduled_start).toBe('12:30');
+  });
+});

@@ -223,6 +223,7 @@ Planner rules (`src/utils/logistics/autoPlan.js`, tested):
 | Window | Arrive no earlier than the setup start, finish by the setup end. Single setup time: arrive at that time. No setup time: finish 30 min before the party, aiming to arrive 30 min before that. |
 | Order | Parties with the earliest deadline first. |
 | Truck choice | First option where the truck fits normally (green): end of a trip already going out → a reload trip on a truck already out (leaves once it's back + loading time, default 45 min) → a truck not used yet, Yellow, Black, White. If nothing is green, the first tight fit (yellow). Too big for one truck → split across the free trucks, biggest first. |
+| Trips planned by hand | Drop-offs with no times are worked out the same way (and the blank times filled in), so the planner knows when each truck is back to reload. Times already set are never changed. A truck already out picks up another party only if it would wait an hour or less to get in. |
 | Pickups | At the party's end time; a second pickup on the same truck waits for the first one plus the drive. |
 | Crew | New trucks get the best-ranked Set Up Driver and Set Up who aren't on another vehicle or dealing that day (only once the Set Up Driver position exists). Empty spots on trucks it loads are filled the same way; picked crews are never replaced. |
 | Personal vehicles | Never chosen automatically. |

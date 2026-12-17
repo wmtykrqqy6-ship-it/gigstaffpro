@@ -17,7 +17,8 @@
 //    120 min). A party without a choice uses the last choice at the same
 //    venue address, else Easy for 4 tables or fewer, else Normal.
 //  - Arrive no earlier than the setup start; finish by the setup end. With a
-//    single setup time, arrive at that time. With no setup time, finish 30 min
+//    single setup time, arrive at that time. A truck already out adds a
+//    party only if it would wait an hour or less to get in. With no setup time, finish 30 min
 //    before the party starts (and aim to arrive 30 min ahead of that).
 //  - Parties are placed in order of their deadline. Each goes on the first
 //    option, in this order, where the truck stays green (fits normally):
@@ -68,6 +69,7 @@ export function planningSettings(value) {
 export const SMALL_EVENT_TABLES = 4;
 export const GUESSED_DRIVE_MINUTES = 30;
 const NO_SETUP_BUFFER = 30; // finish this long before the party when no setup time
+export const MAX_WAIT_MINUTES = 60; // longest a loaded truck waits outside a venue
 
 const dateOnly = (d) => (d ? String(d).split('T')[0] : '');
 
@@ -156,7 +158,8 @@ export function fillTruck(truck, onBoard, demand) {
 // Returns {
 //   newRuns:   [{ key, truck_id, worker1_id, worker2_id }],
 //   crewUpdates: [{ run_id, patch }]   (empty spots on trucks it used),
-//   loadUpdates: [{ load_id, depart_time }]   (an empty trip it filled),
+//   loadUpdates: [{ load_id, depart_time }]   (an empty trip it filled, or a blank leave time),
+//   stopUpdates: [{ stop_id, patch }]   (blank drop-off times on trips planned by hand),
 //   newLoads:  [{ key, run: { id } | { key }, sequence, depart_time }],
 //   allocations: [{ load: ref, event_id, size_class, quantity }],
 //   stops:     [{ run: ref, load: ref | null, event_id, stop_type, scheduled_start, scheduled_end }],
@@ -198,6 +201,19 @@ export function planDay(input) {
   let keySeq = 0;
   const newKey = (p) => `${p}${++keySeq}`;
 
+  const out = { newRuns: [], crewUpdates: [], newLoads: [], loadUpdates: [], allocations: [], stops: [], stopUpdates: [], placed: [], unplaced: [] };
+
+  // Drop-off minutes for any party of the day (also ones already on trucks).
+  const dayEventById = Object.fromEntries(events.map(e => [e.id, e]));
+  const dropFor = {};
+  const dropOf = (eventId) => {
+    if (!(eventId in dropFor)) {
+      const ev = dayEventById[eventId] || eventsById[eventId] || { id: eventId };
+      dropFor[eventId] = settings.dropoff_minutes[dropoffDifficulty(ev, allEvents, requiredCounts(equipmentByEvent[eventId] || [])).level];
+    }
+    return dropFor[eventId];
+  };
+
   for (const truck of trucksOrdered) {
     const run = runs.find(r => r.truck_id === truck.id && !r.is_personal);
     if (!run) continue;
@@ -207,9 +223,10 @@ export function planDay(input) {
         .filter(s => s.load_id === load.id && s.stop_type === 'deliver')
         .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
       const route = deliveries.map(s => ({
+        stopId: s.id,
         eventId: s.event_id,
         arrive: stopMinutes(s.scheduled_start),
-        finish: stopMinutes(s.scheduled_end) ?? stopMinutes(s.scheduled_start)
+        finish: stopMinutes(s.scheduled_end)
       }));
       const timed = route.every(r => r.arrive != null && r.finish != null);
       const loadAllocs = allocations.filter(a => a.load_id === load.id);
@@ -220,13 +237,14 @@ export function planDay(input) {
     });
     const pickups = stops
       .filter(s => s.run_id === run.id && s.stop_type === 'pickup')
-      .map(s => ({ eventId: s.event_id, start: stopMinutes(s.scheduled_start), finish: stopMinutes(s.scheduled_start) }));
+      .map(s => {
+        const start = stopMinutes(s.scheduled_start);
+        return { eventId: s.event_id, start, finish: start == null ? null : start + dropOf(s.event_id) };
+      });
     vehicles.push({ ref: { id: run.id }, run, truck, trips, pickups, isNew: false });
   }
 
-  const out = { newRuns: [], crewUpdates: [], newLoads: [], loadUpdates: [], allocations: [], stops: [], placed: [], unplaced: [] };
 
-  const dropFor = {};
   const reqFor = {};
   const todo = [];
   for (const ev of events) {
@@ -241,7 +259,7 @@ export function planDay(input) {
       continue;
     }
     reqFor[ev.id] = required;
-    dropFor[ev.id] = settings.dropoff_minutes[dropoffDifficulty(ev, allEvents, required).level];
+    dropOf(ev.id);
     todo.push(ev);
   }
   todo.sort((a, b) => {
@@ -255,6 +273,48 @@ export function planDay(input) {
     if (!last || last.finish == null) return null;
     return last.finish + drive(last.eventId, 'warehouse');
   };
+
+  // Trips already on the board whose drop-offs have no times (planned by
+  // hand): work the times out the same way, so the planner knows when each
+  // truck is back for a reload, and fill in only the blank times.
+  for (const v of vehicles) {
+    let back = null;
+    for (const trip of v.trips.slice().sort((a, b) => a.sequence - b.sequence)) {
+      if (!trip.route.length) continue;
+      if (!trip.timed) {
+        const first = trip.route[0];
+        const firstEv = dayEventById[first.eventId] || eventsById[first.eventId] || {};
+        let depart = trip.depart;
+        if (depart == null) {
+          const w = deliveryWindow(firstEv, dropOf(first.eventId));
+          depart = (first.arrive ?? w.target) - drive('warehouse', first.eventId);
+          if (back != null) depart = Math.max(depart, back + settings.load_minutes);
+          out.loadUpdates.push({ load_id: trip.ref.id, depart_time: minutesToTime(depart) });
+          trip.depart = depart;
+        }
+        let t = depart;
+        let prev = 'warehouse';
+        for (const r of trip.route) {
+          const ev = dayEventById[r.eventId] || eventsById[r.eventId] || {};
+          const w = deliveryWindow(ev, dropOf(r.eventId));
+          const patch = {};
+          if (r.arrive == null) {
+            r.arrive = Math.max(t + drive(prev, r.eventId), w.earliest);
+            patch.scheduled_start = minutesToTime(r.arrive);
+          }
+          if (r.finish == null) {
+            r.finish = r.arrive + dropOf(r.eventId);
+            patch.scheduled_end = minutesToTime(r.finish);
+          }
+          if (Object.keys(patch).length && r.stopId) out.stopUpdates.push({ stop_id: r.stopId, patch });
+          t = r.finish;
+          prev = r.eventId;
+        }
+        trip.timed = true;
+      }
+      back = tripReturn(trip);
+    }
+  }
 
   // Timing of a brand-new trip whose first stop is `ev`, leaving no earlier
   // than `notBefore`. null if it can't make the deadline.
@@ -276,7 +336,11 @@ export function planDay(input) {
     const last = trip.route[trip.route.length - 1];
     const dropoff = dropFor[ev.id];
     const w = deliveryWindow(ev, dropoff);
-    const arrive = Math.max(last.finish + drive(last.eventId, ev.id), w.earliest);
+    const reach = last.finish + drive(last.eventId, ev.id);
+    // Don't park a loaded truck for hours waiting to get in: past an hour,
+    // a reload trip (or another truck) is the better plan.
+    if (w.earliest - reach > MAX_WAIT_MINUTES) return null;
+    const arrive = Math.max(reach, w.earliest);
     const finish = arrive + dropoff;
     if (finish > w.latestFinish) return null;
     return { arrive, finish };

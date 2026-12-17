@@ -345,6 +345,7 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
       }
       const loadId = (ref) => (ref ? ref.id || loadIds[ref.key] : null);
       for (const u of plan.loadUpdates) await updateLoad(u.load_id, { depart_time: u.depart_time });
+      for (const u of plan.stopUpdates) await updateStop(u.stop_id, u.patch);
       for (const u of plan.crewUpdates) await updateRun(u.run_id, u.patch);
       await insertAllocations(plan.allocations.map(a => ({
         load_id: loadId(a.load), event_id: a.event_id, size_class: a.size_class, quantity: a.quantity
@@ -365,7 +366,10 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
           scheduled_start: x.scheduled_start, scheduled_end: x.scheduled_end, sequence: ++nextSeq[rid]
         };
       }));
-      note = { date, placed: plan.placed, unplaced: plan.unplaced, guessed: lookupFailed || plan.guessedDrives > 0, noWarehouse: !warehouseAddress };
+      note = {
+        date, placed: plan.placed, unplaced: plan.unplaced, filled: plan.stopUpdates.length,
+        guessed: lookupFailed || plan.guessedDrives > 0, noWarehouse: !warehouseAddress
+      };
     });
     setPlanNote(note);
   };
@@ -550,6 +554,7 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
           {planNote.unplaced.map(u => (
             <div key={u.eventId} className="pl-6 text-red-800">• {eventsById[u.eventId]?.name} wasn't planned: {u.reason}.</div>
           ))}
+          {planNote.filled > 0 && <div className="pl-6">• Filled in {planNote.filled} drop-off time{planNote.filled === 1 ? '' : 's'} that were blank, to work out when trucks are back for a reload.</div>}
           {planNote.noWarehouse && <div className="pl-6">• No warehouse address yet, so drive times are guessed (30 min). Add it under Trucks.</div>}
           {!planNote.noWarehouse && planNote.guessed && <div className="pl-6">• Some drive times couldn't be looked up and were guessed (30 min).</div>}
         </div>
