@@ -3,6 +3,7 @@ import { Calendar, Clock, MapPin, Users, User, Phone, Plus, Edit, Trash2, Send, 
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
 import { getPositionKey, getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
 import { supabase } from '../../supabaseClient';
+import { eventFullness } from '../../utils/eventFull';
 
 export default function EventsView({
   events,
@@ -15,6 +16,7 @@ export default function EventsView({
   onOpenEditEvent,
   onOpenMessageStaffModal,
   onDeleteEvent,
+  onToggleFull,
   activeLocation = 'all'
 }) {
   const [statusFilter, setStatusFilter] = useState('active');
@@ -332,6 +334,7 @@ export default function EventsView({
             const isFullyStaffed = staffingStatus.filled >= staffingStatus.total && staffingStatus.total > 0;
             const standbyCount = assignments.filter(a => a.event_id === event.id && a.status === 'standby').length;
             const statusCounts = getEventStatusCounts(event);
+            const fullness = eventFullness(event, assignments);
             
             return (
             <div key={event.id} className="bg-white rounded-lg shadow hover:shadow-md transition-shadow">
@@ -385,7 +388,15 @@ export default function EventsView({
                     )}
                     {standbyCount > 0 && (
                       <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-                        {standbyCount} on standby
+                        {standbyCount}/{fullness.standbyLimit} on standby
+                      </span>
+                    )}
+                    {fullness.full && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-800 text-white"
+                        title="Workers who aren't on this event no longer see it"
+                      >
+                        {fullness.markedFull ? 'Full (closed by admin)' : 'Full'}
                       </span>
                     )}
                   </div>
@@ -418,6 +429,21 @@ export default function EventsView({
                       <Users size={16} />
                       <span>Assign Staff</span>
                     </button>
+                    {onToggleFull && (
+                      <button
+                        onClick={() => onToggleFull(event)}
+                        title={event.marked_full
+                          ? 'Open this event to workers again'
+                          : 'Close this event so workers who aren\'t on it stop seeing it'}
+                        className={`w-full sm:w-auto px-4 py-2 rounded flex items-center justify-center text-sm font-medium border ${
+                          event.marked_full
+                            ? 'bg-white text-gray-800 border-gray-300 hover:bg-gray-100'
+                            : 'bg-gray-800 text-white border-gray-800 hover:bg-gray-700'
+                        }`}
+                      >
+                        {event.marked_full ? 'Reopen' : 'Mark Full'}
+                      </button>
+                    )}
                     <button
                       onClick={() => openMessageStaffModal(event)}
                       className="w-full sm:w-auto bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 flex items-center justify-center space-x-2 text-sm font-medium"

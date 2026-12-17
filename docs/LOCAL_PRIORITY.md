@@ -40,6 +40,8 @@ to get on an event before workers from other markets fill it.
   0 days = no limit, late bookings open to all). Helpers and tests:
   `api/_lib/eventAccess.js`. Invite accepts don't use `apply`, so they're
   unaffected.
+- **Full events** (2026-12-17) are hidden from workers who aren't on them,
+  whatever their rank, and refuse new sign-ups. See `docs/EVENT_FULL.md`.
 - **Admins** can invite or assign anyone at any time. Invites go through
   `api/invite-respond.js` and direct assigns are admin writes, so neither
   checks the window.

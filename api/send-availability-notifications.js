@@ -9,6 +9,7 @@ import { renderEmailShell, htmlToPlainText } from './_lib/emailShell.js';
 import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 import { availabilityAudience, isLocalWorker } from './_lib/localPriority.js';
 import { isLateBooking } from './_lib/rankAccess.js';
+import { isEventFull } from './_lib/eventFull.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inljc2F1enZrcmJjeW5pZmthd3V3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg3MDQ4NTcsImV4cCI6MjA4NDI4MDg1N30.07H2LXdn2XKfpcrSmrp7_G0KXIJMH27fmJpCok10lrc';
@@ -155,13 +156,14 @@ export default async function handler(req, res) {
 
     // 2. Load upcoming confirmed events (not cancelled/archived/completed)
     const eventCols = 'id,name,date,time,end_time,venue,address,dress_code,notes,positions,location_id,local_priority_until';
+    // created_at drives the late-booking rule, standby_limit/marked_full the
+    // "Full" rule. If they can't be read, fall back rather than skip every email.
     const loadEvents = (cols) => fetch(
       `${SUPABASE_URL}/rest/v1/events?select=${cols}&status=in.(confirmed,needs-staff)`,
       { headers: sbHeaders() }
     );
-    // created_at drives the late-booking rule; if it can't be read, fall back
-    // to the staged release rather than skip every email.
-    let eventsRes = await loadEvents(`${eventCols},created_at`);
+    let eventsRes = await loadEvents(`${eventCols},created_at,standby_limit,marked_full`);
+    if (!eventsRes.ok) eventsRes = await loadEvents(`${eventCols},created_at`);
     if (!eventsRes.ok) eventsRes = await loadEvents(eventCols);
     const events = await eventsRes.json();
     if (!events?.length) return res.status(200).json({ ...results, message: 'No upcoming events' });
@@ -174,6 +176,18 @@ export default async function handler(req, res) {
     );
     const sentData = await sentRes.json();
     const sentSet = new Set((sentData || []).map(s => `${s.event_id}:${s.rank}:${s.worker_id}`));
+
+    // Full events (docs/EVENT_FULL.md): every spot and standby slot taken, or
+    // marked Full by an admin, so nobody new is emailed about them. If the
+    // assignments can't be read, only admin-marked events are skipped.
+    let eventAssignments = [];
+    try {
+      const assignRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/assignments?event_id=in.(${eventIds.map(encodeURIComponent).join(',')})&select=event_id,position,status`,
+        { headers: sbHeaders() }
+      );
+      if (assignRes.ok) eventAssignments = (await assignRes.json()) || [];
+    } catch {}
 
     // 4. Load all workers with their rank, email, and location memberships
     const workersRes = await fetch(
@@ -221,6 +235,7 @@ export default async function handler(req, res) {
       const daysUntil = Math.round((eventDate - todayUTC) / 86400000);
 
       if (daysUntil < 0) continue; // past events
+      if (isEventFull(event, eventAssignments)) { results.skipped++; continue; }
 
       // Get workers eligible for this event's market
       const eligibleWorkerIds = event.location_id

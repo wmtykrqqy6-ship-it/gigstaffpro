@@ -5,6 +5,7 @@
 // through `apply`, so they're unaffected. See docs/LOCAL_PRIORITY.md.
 
 import { isLateBooking } from './rankAccess.js';
+import { eventFullness } from './eventFull.js';
 
 // Same defaults as src/constants.js RANK_ACCESS_DAYS, used when the
 // rank_access_days setting is missing.
@@ -56,4 +57,25 @@ export function rankWindowBlock(worker, event, rankAccessDays = DEFAULT_RANK_ACC
     status: 403,
     body: { ok: false, error: `This event opens to your rank ${days} day${days === 1 ? '' : 's'} before the date.` },
   };
+}
+
+// Full events (docs/EVENT_FULL.md): an admin-marked Full event, or one with
+// every position filled and its standby list at the limit, takes no more
+// sign-ups or standby. `positionFull` is the apply path's own "this position
+// is full" answer: when true, the sign-up would go to standby, so it is
+// refused once the standby list is at the limit.
+export function fullEventBlock(event, eventAssignments = [], { positionFull = false } = {}) {
+  const f = eventFullness(event, eventAssignments);
+  if (f.markedFull || f.full) {
+    return { status: 403, body: { ok: false, error: 'This event is full.' } };
+  }
+  if (positionFull && f.standbyFull) {
+    return {
+      status: 403,
+      body: { ok: false, error: f.standbyLimit === 0
+        ? 'This position is full.'
+        : 'This position is full and its standby list is full too.' },
+    };
+  }
+  return null;
 }
