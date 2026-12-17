@@ -8,13 +8,14 @@
 import { createRateLimiter, getClientIp } from './_lib/rateLimit.js';
 import { geocodeAddress } from './_lib/geocode.js';
 import { verifyAdminRequest } from './_lib/verifyAdmin.js';
-import { parseBatchRequest, matrixUrl, milesFromMatrix } from './_lib/distanceMatrix.js';
+import { parseBatchRequest, matrixUrl, milesFromMatrix, minutesFromMatrix } from './_lib/distanceMatrix.js';
 
 const isRateLimited = createRateLimiter(30, 60 * 1000);
 const isBatchRateLimited = createRateLimiter(40, 60 * 1000);
 
 // POST { origins: [...], destination }: driving miles from each worker's home
-// address to an event, for "Sort by proximity" (Assign / Invite Workers).
+// address to an event, for "Sort by proximity" (Assign / Invite Workers),
+// plus driving minutes for Logistics "Plan this day for me".
 // Admins only, since one call is up to 25 billed lookups.
 async function handleBatch(req, res) {
   const ip = getClientIp(req);
@@ -34,7 +35,10 @@ async function handleBatch(req, res) {
       console.error('get-distance batch: Maps API error:', data.status);
       return res.status(400).json({ error: 'Could not calculate distances' });
     }
-    return res.status(200).json({ miles: milesFromMatrix(data, parsed.origins.length) });
+    return res.status(200).json({
+      miles: milesFromMatrix(data, parsed.origins.length),
+      minutes: minutesFromMatrix(data, parsed.origins.length)
+    });
   } catch (err) {
     console.error('get-distance batch error:', err);
     return res.status(500).json({ error: 'Could not calculate distances' });

@@ -4,11 +4,12 @@ import ImportPullSheetModal from '../logistics/ImportPullSheetModal';
 import DispatchBoard from '../logistics/DispatchBoard';
 import ReturnsPanel from '../logistics/ReturnsPanel';
 import TruckSettings from '../logistics/TruckSettings';
+import PlanningSettings from '../logistics/PlanningSettings';
 import {
-  loadTrucks, loadCatalog, loadEventEquipment, isMissingSchemaError, LOGISTICS_MIGRATION
+  loadTrucks, loadCatalog, loadEventEquipment, isMissingSchemaError, LOGISTICS_MIGRATION, loadPlanningSetting
 } from '../logistics/logisticsData';
 
-// Logistics: two everyday tabs (Dispatch, Returns) plus a setup screen for
+// Logistics: two everyday tabs (Plan the day = the dispatch board, Returns) plus a setup screen for
 // trucks behind the gear button (item truck space lives in Settings > Prices). (Simplified
 // 2026-09-30 -- the old per-event "Event Equipment" tab is covered by the
 // dispatch board's day summary.)
@@ -18,6 +19,7 @@ export default function LogisticsView({
   workers,
   assignments = [],
   timeFormat,
+  locations = [],
   onEventsChanged
 }) {
   const [tab, setTab] = useState('dispatch'); // 'dispatch' | 'returns' | 'setup'
@@ -27,6 +29,19 @@ export default function LogisticsView({
   const [schemaMissing, setSchemaMissing] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [showImport, setShowImport] = useState(false);
+  const [planning, setPlanning] = useState(null);
+
+  useEffect(() => {
+    loadPlanningSetting().then(setPlanning).catch(err => console.error('Planning settings failed to load:', err));
+  }, []);
+
+  // Where the trucks start: the saved warehouse address, else the Milwaukee
+  // market's address (every truck runs out of Milwaukee, docs/LOGISTICS.md).
+  const defaultWarehouse = useMemo(() => {
+    const withAddress = locations.filter(l => l.address);
+    return (withAddress.find(l => /milwaukee/i.test(`${l.name} ${l.address}`)) || withAddress[0])?.address || '';
+  }, [locations]);
+  const warehouseAddress = (planning?.warehouse_address || '').trim() || defaultWarehouse;
 
   // Saved equipment of already-imported events, for the import's re-import diff.
   const importedIds = useMemo(
@@ -84,7 +99,7 @@ export default function LogisticsView({
           <h2 className="text-3xl font-bold text-gray-900">Logistics</h2>
           {tab !== 'setup' && (
             <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
-              {tabButton('dispatch', 'Dispatch')}
+              {tabButton('dispatch', 'Plan the day')}
               {tabButton('returns', 'Returns')}
             </div>
           )}
@@ -95,13 +110,13 @@ export default function LogisticsView({
               onClick={() => setTab('dispatch')}
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-sm inline-flex items-center gap-1.5"
             >
-              <ArrowLeft size={15} /> Back to Dispatch
+              <ArrowLeft size={15} /> Back to Plan the day
             </button>
           ) : (
             <button
               onClick={() => setTab('setup')}
               className="px-3 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-sm inline-flex items-center gap-1.5 text-gray-700"
-              title="Truck capacities"
+              title="Truck capacities and planning settings"
             >
               <SettingsIcon size={15} /> Trucks
             </button>
@@ -135,11 +150,14 @@ export default function LogisticsView({
           assignments={assignments}
           positions={positions}
           timeFormat={timeFormat}
+          planning={planning}
+          warehouseAddress={warehouseAddress}
         />
       )}
       {!schemaMissing && tab === 'returns' && <ReturnsPanel events={events} trucks={trucks} workers={workers} />}
       {!schemaMissing && tab === 'setup' && (
         <div className="space-y-4">
+          <PlanningSettings value={planning} defaultWarehouse={defaultWarehouse} onSaved={setPlanning} />
           <TruckSettings trucks={trucks} onChanged={reload} />
           <div className="bg-blue-50 border border-blue-200 text-blue-900 rounded-lg p-3 text-sm">
             Truck space, dealers and Goodshuffle names for each item are set on the price list: Settings &gt; Prices.

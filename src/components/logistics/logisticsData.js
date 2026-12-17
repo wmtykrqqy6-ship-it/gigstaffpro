@@ -162,8 +162,30 @@ export async function deleteRun(runId) {
   must(await supabase.from('daily_runs').delete().eq('id', runId));
 }
 
-export async function addLoad(runId, sequence) {
-  return must(await supabase.from('run_loads').insert([{ run_id: runId, sequence }]).select().single());
+export async function addLoad(runId, sequence, extra = {}) {
+  return must(await supabase.from('run_loads').insert([{ run_id: runId, sequence, ...extra }]).select().single());
+}
+
+// e.g. { depart_time: '14:00' } (when the trip leaves the warehouse).
+export async function updateLoad(loadId, patch) {
+  must(await supabase.from('run_loads').update(patch).eq('id', loadId));
+}
+
+// "Plan this day for me" settings (settings row 'logistics_planning'):
+// warehouse address, loading minutes, drop-off minutes per level.
+export const PLANNING_SETTING_KEY = 'logistics_planning';
+
+export async function loadPlanningSetting() {
+  const { data, error } = await supabase.from('settings').select('setting_value').eq('setting_key', PLANNING_SETTING_KEY).maybeSingle();
+  if (error) throw error;
+  return data?.setting_value || null;
+}
+
+export async function savePlanningSetting(value) {
+  const { data: existing } = await supabase.from('settings').select('setting_key').eq('setting_key', PLANNING_SETTING_KEY).maybeSingle();
+  must(existing
+    ? await supabase.from('settings').update({ setting_value: value, updated_at: new Date().toISOString() }).eq('setting_key', PLANNING_SETTING_KEY)
+    : await supabase.from('settings').insert([{ setting_key: PLANNING_SETTING_KEY, setting_value: value }]));
 }
 
 export async function deleteLoad(loadId) {
