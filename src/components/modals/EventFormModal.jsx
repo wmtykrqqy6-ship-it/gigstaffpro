@@ -18,6 +18,7 @@ import { useToast } from '../ui/Toast';
 import { computeLocalPriorityUntil, localPriorityActive, localPriorityTimeLeft, nearestLocationId, LOCAL_PRIORITY_HOURS } from '../../utils/localPriority';
 import { DEFAULT_STANDBY_LIMIT, standbyLimit } from '../../utils/eventFull';
 import { setupWindowError } from '../../utils/setupTime';
+import { sendNewShiftEmailsNow } from '../../utils/availabilityEmails';
 
 // Shared by AddEventModal.jsx and EditEventModal.jsx (both now thin wrappers
 // around this) -- create vs. edit mode is determined entirely by whether
@@ -373,11 +374,7 @@ export default function EventFormModal({
         .eq('id', event.id);
       if (error) throw error;
       setReleasedNow(true);
-      fetch('/api/send-availability-notifications', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ catchup: true, event_id: event.id })
-      }).catch(() => {});
+      sendNewShiftEmailsNow(event.id);
       notify('Opened to everyone');
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -494,11 +491,7 @@ export default function EventFormModal({
       // window opened before this event was even created would otherwise
       // never be notified.
       if (insertedId) {
-        fetch('/api/send-availability-notifications', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ catchup: true, event_id: insertedId })
-        }).catch(() => {});
+        sendNewShiftEmailsNow(insertedId);
       }
 
       // Check if venue is already in the library

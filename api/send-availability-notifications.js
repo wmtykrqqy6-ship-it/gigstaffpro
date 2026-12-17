@@ -10,6 +10,8 @@ import { getOfficePhoneRest } from './_lib/workerCancellations.js';
 import { availabilityAudience, isLocalWorker } from './_lib/localPriority.js';
 import { isLateBooking } from './_lib/rankAccess.js';
 import { isEventFull } from './_lib/eventFull.js';
+import { isNewEvent, shouldNotifyRank, unlockDaysFor, DEFAULT_RANK_ACCESS_DAYS } from './_lib/availabilityTiming.js';
+import { verifyAdminRequest } from './_lib/verifyAdmin.js';
 
 const SUPABASE_URL = 'https://ycsauzvkrbcynifkawuw.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inljc2F1enZrcmJjeW5pZmthd3V3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg3MDQ4NTcsImV4cCI6MjA4NDI4MDg1N30.07H2LXdn2XKfpcrSmrp7_G0KXIJMH27fmJpCok10lrc';
@@ -17,8 +19,6 @@ const RESEND_KEY   = process.env.RESEND_API_KEY;
 
 const PORTAL_URL = 'https://gigstaffpro.vercel.app';
 
-// Default rank access days (fallback if settings not found)
-const DEFAULT_RANK_ACCESS = { 1: 120, 2: 60, 3: 30, 4: 15, 5: 7 };
 
 const sbHeaders = () => ({
   apikey: SUPABASE_KEY,
@@ -131,9 +131,20 @@ export default async function handler(req, res) {
   // directly — low-impact since sends are deduped via
   // event_availability_notifications, but this closes the gap rather than
   // relying on dedup alone.
+  //
+  // The event form also calls it right after an admin creates an event (or
+  // opens one to everyone), with catchup + event_id and the admin's sign-in
+  // token instead of the cron header. That call may only send for that one
+  // event.
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret && req.headers['x-cron-secret'] !== cronSecret) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    const body = req.body || {};
+    const isEventCatchup = (req.query?.catchup === 'true' || body.catchup === true)
+      && (req.query?.event_id || body.event_id);
+    const adminCheck = isEventCatchup && req.headers.authorization
+      ? await verifyAdminRequest(req)
+      : { ok: false };
+    if (!adminCheck.ok) return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!RESEND_KEY) return res.status(500).json({ error: 'Email service not configured' });
 
@@ -147,7 +158,7 @@ export default async function handler(req, res) {
       { headers: sbHeaders() }
     );
     const settingsData = await settingsRes.json();
-    let rankAccessDays = DEFAULT_RANK_ACCESS;
+    let rankAccessDays = DEFAULT_RANK_ACCESS_DAYS;
     if (settingsData?.[0]?.setting_value) {
       try {
         rankAccessDays = JSON.parse(settingsData[0].setting_value);
@@ -254,24 +265,20 @@ export default async function handler(req, res) {
       for (let rank = 1; rank <= 5; rank++) {
         results.checked++;
 
-        const unlockDays = lateBooking ? Infinity : (rankAccessDays[rank] ?? DEFAULT_RANK_ACCESS[rank]);
+        // 0 days (Rank 1 by default) means no limit.
+        const unlockDays = unlockDaysFor(rank, rankAccessDays, lateBooking);
 
-        let shouldNotify;
-        if (catchupMode) {
-          // Catchup: notify all ranks whose windows are already open (daysUntil <= unlockDays)
-          shouldNotify = daysUntil <= unlockDays;
-        } else {
-          // Normal hourly cron: only notify on the day the window opens (within 24h window)
-          shouldNotify = daysUntil <= unlockDays && daysUntil >= (unlockDays - 1);
-          // Window just ended: catch up everyone whose rank window opened
-          // while the event was local-only. Already-emailed workers are
-          // skipped by sentSet below.
-          if (audience.justReleased) shouldNotify = daysUntil <= unlockDays;
-          // Late booking: open to every rank now, so the next hourly run
-          // emails anyone not yet emailed (deduped by sentSet). During a
-          // local-first window that is only the local crew.
-          if (lateBooking) shouldNotify = true;
-        }
+        // New events (last 72h) catch up every open rank even if the event
+        // form's instant send didn't go through. Already-emailed workers are
+        // skipped by sentSet below.
+        const shouldNotify = shouldNotifyRank({
+          daysUntil,
+          unlockDays,
+          catchupMode,
+          justReleased: audience.justReleased,
+          lateBooking,
+          newEvent: isNewEvent(event, now),
+        });
 
         if (!shouldNotify) { results.skipped++; continue; }
 

@@ -55,9 +55,17 @@ to get on an event before workers from other markets fill it.
 - For 24 hours after the window ends, the hourly cron emails everyone else
   whose rank window is already open (deduped by
   `event_availability_notifications`, as before). Opening early is picked up
-  by the next hourly run. (The edit form also calls the endpoint right away,
-  like event creation does, but that browser call has no `x-cron-secret`, so
-  it is refused while `CRON_SECRET` is set; see the audit.)
+  by the next hourly run.
+- Creating an event (or pressing "Open to everyone") emails right away: the
+  event form calls the endpoint with the admin's sign-in token (the cron
+  uses `x-cron-secret`), and that call can only send for that one event.
+- As a backup, the hourly run emails every rank whose window is already open
+  for any event created in the last 72 hours (`api/_lib/availabilityTiming.js`).
+  Older events only email a rank on the day its window opens.
+- Rank 0 days (Rank 1 by default) means no limit: emailed as soon as the
+  event is posted, like the worker screen and the server.
+- The "hourly" GitHub cron actually runs every few hours; GitHub delays
+  scheduled runs.
 
 ## Code
 

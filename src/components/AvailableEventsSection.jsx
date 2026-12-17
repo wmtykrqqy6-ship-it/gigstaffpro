@@ -136,7 +136,7 @@ const AvailableEventsSection = ({ currentWorker, workers = [], events, assignmen
       const today = new Date();
       today.setHours(0, 0, 0, 0); // Reset to start of day
       const workerRank = currentWorker.rank || 5;
-      const accessDays = rankAccessDays[workerRank] || 14;
+      const accessDays = Number(rankAccessDays?.[workerRank] ?? 14);
       
       return events
         .filter(event => {
