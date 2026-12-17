@@ -81,8 +81,9 @@ export function splitEventAcrossLoads(equipmentRows = [], allocations = [], load
     if (!perLoad) continue;
     const weights = loads.map(id => perLoad[id] || 0);
     const assigned = weights.reduce((a, b) => a + b, 0);
+    // Lines marked "Ignore" (fees like the dealer travel fee) never go on a truck.
     const accessoryShares = rows
-      .filter(r => r.parent_line_no === parent.line_no)
+      .filter(r => r.parent_line_no === parent.line_no && r.size_class !== 'ignore')
       .map(acc => {
         const total = parent.quantity > 0 ? Math.round((acc.quantity * assigned) / parent.quantity) : 0;
         return { acc, parts: apportion(total, weights) };

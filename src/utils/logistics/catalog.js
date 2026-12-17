@@ -100,7 +100,8 @@ export function catalogRowsFromPriceItems(items = []) {
       rows.push({
         goodshuffle_name: String(name).trim(),
         name_key: key,
-        size_class: item.size_class,
+        // Fees (travel fee, gratuity...) are charges, not gear (Dylan, 2026-12-17).
+        size_class: item.category === 'fee' ? 'ignore' : item.size_class,
         position_key: staffed ? item.position_key : null,
         staff_per_unit: staffed ? Number(item.dealers) : 0,
         item_id: item.id,
