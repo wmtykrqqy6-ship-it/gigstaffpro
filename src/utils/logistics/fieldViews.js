@@ -160,7 +160,10 @@ export function stopItems(stop, ctx) {
   if (stop.stop_type === 'deliver') return split[stop.load_id] || [];
   if (stop.stop_type === 'pickup') {
     const runLoadIds = ctx.loads.filter(l => l.run_id === stop.run_id).map(l => l.id);
-    return mergeItems(runLoadIds.map(id => split[id] || []));
+    const carried = mergeItems(runLoadIds.map(id => split[id] || []));
+    // A vehicle that didn't bring this party's gear (e.g. a dealer who takes
+    // a truck out to pick it up) brings back all of it.
+    return carried.length ? carried : mergeItems(Object.values(split));
   }
   return [];
 }
@@ -335,4 +338,11 @@ export function carryoverByLoad(runs, plan, equipmentByEvent, history) {
     out[first.id] = { fromRun: prev, ...unloadPlan(leftOver, nextItems) };
   }
   return out;
+}
+
+// Stops this worker does on a run: a crew member does every stop not handed
+// to someone else; anyone else only the stops handed to them (run_stops.worker_id).
+export function isMyStop(stop, run, workerId) {
+  const onCrew = run && (run.worker1_id === workerId || run.worker2_id === workerId);
+  return stop.worker_id ? stop.worker_id === workerId : !!onCrew;
 }

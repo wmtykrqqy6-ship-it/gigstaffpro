@@ -40,11 +40,21 @@
 //  - Personal vehicles are never chosen; they stay a hand decision.
 //  - Dealing crew (Dylan, 2026-12-17: "if someone is dealing an event, i
 //    want them to be on that truck"): a party dealt by someone already on a
-//    truck goes on that truck if it can. A party dealt by a free Set Up
-//    Driver / Set Up puts that dealer in an open crew spot on the truck that
-//    takes it. Either way the truck is parked at that party during the shift
-//    (work stop): its other drop-offs finish in time to drive there, and its
-//    other pickups wait until the party ends and its gear is picked up.
+//    truck goes on that truck if it can. The truck is then parked at that
+//    party during the shift (work stop): its other drop-offs finish in time
+//    to drive there, and its other pickups wait until the party is over.
+//  - A party dealt by a free Set Up Driver / Set Up (not on a truck, dealing
+//    only that party) is placed like any other. Then, in this order:
+//      1. the dealer rides with the truck that drops it off (open crew spot,
+//         nothing else for that truck during the shift), so one person sets
+//         up and the dealer brings it back;
+//      2. busy days (Dylan: "the dealer drives a separate truck to the
+//         event"): a Set Up Driver dealer takes a truck that's back at the
+//         warehouse with its own pickups done before the party, deals, and
+//         brings the gear back. On a truck already out that day, those two stops
+//         are marked as done by the dealer (run_stops.worker_id); a truck
+//         not used that day becomes the dealer's own (solo);
+//      3. else option 1 anyway, with that truck's other pickups waiting.
 //  - Crew: other spots on new trucks get the first Set Up Driver and Set Up
 //    (by rank, then name) who isn't on another vehicle or dealing that day.
 //    Only when the Set Up Driver position exists.
@@ -274,15 +284,6 @@ export function planDay(input) {
     !reservedIds.has(worker.id) && openSpot(v, worker) &&
     !(v?.trips || []).some(t => t.route.some(r => r.arrive != null && r.finish != null &&
       clashesWithShift([shift], r.eventId, r.arrive, r.finish))));
-  // Put a free dealer of `ev` on this vehicle's crew, if one fits.
-  const reserveDealer = (v, ev) => {
-    if (v.shifts.some(x => x.eventId === ev.id)) return;
-    const found = freeDealerFor(v, ev);
-    if (!found) return;
-    v.reserved[openSpot(v, found.worker)] = found.worker.id;
-    reservedIds.add(found.worker.id);
-    v.shifts.push(found.shift);
-  };
 
   for (const truck of trucksOrdered) {
     const run = runs.find(r => r.truck_id === truck.id && !r.is_personal);
@@ -569,11 +570,8 @@ export function planDay(input) {
             (truckOf(x.c).priority ?? 99) - (truckOf(y.c).priority ?? 99) || x.i - y.i)
           .map(x => x.c)
         : candidates;
-      // The truck whose crew deals this party (or that a free dealer of it
-      // can ride with) first, even with a squeeze.
-      const dealerTruck = (c) => (c.vehicle
-        ? c.vehicle.shifts.some(x => x.eventId === ev.id) || !!freeDealerFor(c.vehicle, ev)
-        : !!freeDealerFor(null, ev));
+      // The truck whose crew deals this party first, even with a squeeze.
+      const dealerTruck = (c) => !!c.vehicle && c.vehicle.shifts.some(x => x.eventId === ev.id);
       const preferred = ranked.filter(dealerTruck);
       return preferred.find(c => c.status === 'green') || preferred.find(c => c.status === 'yellow') ||
         ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
@@ -594,7 +592,6 @@ export function planDay(input) {
         out.loadUpdates.push(trip.loadOut);
       } else trip = newTrip(vehicle, pick.timing);
       writeDelivery(vehicle, trip, ev, required, pick.timing);
-      reserveDealer(vehicle, ev);
       writeEvening(vehicle, ev);
       out.placed.push({ eventId: ev.id, truckIds: [vehicle.truck.id], squeezed: pick.status === 'yellow', split: false, far: far.has(ev.id) });
       continue;
@@ -627,12 +624,98 @@ export function planDay(input) {
       const trip = newTrip(vehicle, timing);
       writeDelivery(vehicle, trip, ev, taken, timing);
     }
-    reserveDealer(ensureVehicle(parts[0].truck), ev);
     writeEvening(ensureVehicle(parts[0].truck), ev);
     out.placed.push({
       eventId: ev.id, truckIds: parts.map(p => p.truck.id),
       squeezed: parts.some(p => checkLoadCapacity(p.truck, p.taken).status === 'yellow'), split: true
     });
+  }
+
+  // ---- Free dealers (rule above: ride along, take a truck out, or ride anyway) ----
+  const workStop = (v, ev, workerId = null) => {
+    const stop = {
+      run: v.ref, load: null, event_id: ev.id, stop_type: 'work',
+      scheduled_start: ev.time || null, scheduled_end: ev.end_time || null
+    };
+    if (workerId) stop.worker_id = workerId;
+    out.stops.push(stop);
+  };
+  // Other pickups on this vehicle that would have to wait for the shift.
+  const heldPickups = (v, eventId, shift) => [
+    ...pendingPickups.filter(q => q.vehicle === v && q.ev.id !== eventId).map(q => q.ev),
+    ...v.pickups.filter(pu => pu.eventId !== eventId).map(pu => dayEventById[pu.eventId] || eventsById[pu.eventId]).filter(Boolean)
+  ].filter(e => {
+    const end = toMinutes(e.end_time);
+    if (end == null) return false;
+    const st = toMinutes(e.time);
+    const fin = st != null && end <= st ? end + 1440 : end;
+    return fin < shift.end && fin + dropOf(e.id) + drive(e.id, eventId) > shift.start;
+  });
+  // Its other pickups done and the truck back at the warehouse by `leave`?
+  const pickupsDoneBy = (v, leave, except) => pendingPickups
+    .filter(q => q.vehicle === v && q !== except)
+    .every(q => {
+      const end = toMinutes(q.ev.end_time);
+      if (end == null) return false;
+      const st = toMinutes(q.ev.time);
+      const fin = st != null && end <= st ? end + 1440 : end;
+      return fin + dropOf(q.ev.id) + drive(q.ev.id, 'warehouse') <= leave;
+    }) &&
+    v.pickups.every(pu => pu.finish != null && pu.finish + drive(pu.eventId, 'warehouse') <= leave);
+  const lastReturn = (v) => v.trips.reduce((m, t) => {
+    const back = t.route.length ? tripReturn(t) : null;
+    return back == null ? m : Math.max(m, back);
+  }, -Infinity);
+  const rideAlong = (v, ev, found) => {
+    v.reserved[openSpot(v, found.worker)] = found.worker.id;
+    reservedIds.add(found.worker.id);
+    v.shifts.push(found.shift);
+    workStop(v, ev);
+  };
+  if (roles.active) {
+    for (const p of out.placed) {
+      const ev = dayEventById[p.eventId];
+      const vehicle = vehicles.find(v => v.truck.id === p.truckIds[0]);
+      if (!ev || !vehicle || vehicle.shifts.some(x => x.eventId === ev.id)) continue;
+      // 1. Ride along with the truck that drops it off.
+      const ride = freeDealerFor(vehicle, ev);
+      if (ride && !heldPickups(vehicle, ev.id, ride.shift).length) { rideAlong(vehicle, ev, ride); continue; }
+      // 2. Take a truck out for the evening.
+      const pend = pendingPickups.find(q => q.ev.id === ev.id && q.vehicle === vehicle);
+      const dealer = (freeDealers[ev.id] || []).find(({ worker }) => !reservedIds.has(worker.id) && isDriver(worker, roles));
+      if (pend && dealer) {
+        const leave = dealer.shift.start - NO_SETUP_BUFFER - drive('warehouse', ev.id);
+        const fits = (truck) => checkLoadCapacity(truck, reqFor[ev.id] || {}).status !== 'red';
+        const out1 = vehicles
+          .filter(v => !v.evening && !v.shifts.length && !v.run?.is_personal && fits(v.truck) &&
+            pickupsDoneBy(v, leave, pend) && lastReturn(v) <= leave)
+          .sort((a, b) => (a.truck.priority ?? 99) - (b.truck.priority ?? 99))[0];
+        const spare = !out1 && trucksOrdered.find(t => !vehicles.some(v => v.truck.id === t.id) && fits(t));
+        if (out1 || spare) {
+          const v = out1 || ensureVehicle(spare);
+          v.evening = true;
+          v.takeOutAt = leave;
+          reservedIds.add(dealer.worker.id);
+          if (spare) {
+            v.reserved.worker1_id = dealer.worker.id;
+            v.solo = true;
+            out.newRuns.find(r => r.key === v.ref.key).solo = true;
+            v.shifts.push(dealer.shift);
+            workStop(v, ev);
+          } else {
+            workStop(v, ev, dealer.worker.id);
+            pend.stop.worker_id = dealer.worker.id;
+          }
+          pend.vehicle = v;
+          pend.stop.run = v.ref;
+          p.dealerTruckId = v.truck.id;
+          p.dealerId = dealer.worker.id;
+          continue;
+        }
+      }
+      // 3. Ride along anyway; that truck's other pickups wait.
+      if (ride) rideAlong(vehicle, ev, ride);
+    }
   }
 
   // ---- Last trip of the day as late as it can go ----
@@ -653,6 +736,8 @@ export function planDay(input) {
       const drop = r.finish - r.arrive;
       let cap = deliveryWindow(ev, dropOf(r.eventId)).latestFinish;
       if (nextId) cap = Math.min(cap, nextArrive - drive(r.eventId, nextId));
+      // A dealer takes this truck out later: be back at the warehouse by then.
+      if (!nextId && v.takeOutAt != null) cap = Math.min(cap, v.takeOutAt - drive(r.eventId, 'warehouse'));
       // Parked at a party the crew deals from its start: be there by then.
       for (const x of v.shifts) {
         if (x.eventId !== r.eventId && r.finish <= x.start) cap = Math.min(cap, x.start - drive(r.eventId, x.eventId));
@@ -726,7 +811,7 @@ export function planDay(input) {
     for (const run of out.newRuns) {
       const v = vehicles.find(x => x.ref.key === run.key);
       run.worker1_id = v?.reserved.worker1_id || take('driver');
-      run.worker2_id = v?.reserved.worker2_id || take('setup');
+      run.worker2_id = v?.reserved.worker2_id || (run.solo ? null : take('setup'));
     }
     // Trucks already on the board that it loaded: fill only empty spots.
     const usedTruckIds = new Set(out.placed.flatMap(p => p.truckIds));

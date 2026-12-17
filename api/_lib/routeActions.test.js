@@ -35,6 +35,12 @@ describe('routeAccessError', () => {
     expect(routeAccessError({ run: RUN, workerId: 'w1', now: { date: '2026-10-05', yesterday: '2026-10-04', hour: 12 } })).toMatch(/day of the route/);
   });
 
+  it("allows the person a stop is handed to, only for that stop", () => {
+    expect(routeAccessError({ run: RUN, workerId: 'w9', now: DAY, stop: { worker_id: 'w9' } })).toBeNull();
+    expect(routeAccessError({ run: RUN, workerId: 'w9', now: DAY, stop: { worker_id: 'w8' } })).toMatch(/not on this truck/);
+    expect(routeAccessError({ run: RUN, workerId: 'w1', now: DAY, stop: { worker_id: 'w9' } })).toBeNull();
+  });
+
   it('reports a missing stop', () => {
     expect(routeAccessError({ run: null, workerId: 'w1', now: DAY })).toBe('Stop not found');
   });

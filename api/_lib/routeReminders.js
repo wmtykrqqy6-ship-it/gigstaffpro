@@ -149,7 +149,10 @@ export async function sendRouteReminders({ now = businessNow(), env = process.en
   ]);
   const loadIds = loads.map(l => l.id);
   const eventIds = [...new Set(stops.map(s => s.event_id).filter(Boolean))];
-  const workerIds = [...new Set(runs.flatMap(r => [r.worker1_id, r.worker2_id]).filter(Boolean))];
+  const workerIds = [...new Set([
+    ...runs.flatMap(r => [r.worker1_id, r.worker2_id]),
+    ...stops.map(s => s.worker_id) // a dealer a stop is handed to
+  ].filter(Boolean))];
   const truckIds = [...new Set(runs.map(r => r.truck_id))];
   const [allocations, events, workers, trucks] = await Promise.all([
     loadIds.length ? get(`load_allocations?select=*&load_id=in.(${inList(loadIds)})`) : [],
@@ -168,13 +171,19 @@ export async function sendRouteReminders({ now = businessNow(), env = process.en
     const runStops = stops.filter(s => s.run_id === run.id && eventsById[s.event_id]?.status !== 'cancelled');
     if (!runStops.length) { results.skipped++; continue; }
     const crew = [run.worker1_id, run.worker2_id].filter(Boolean);
-    for (const workerId of crew) {
+    // Crew get every stop not handed to someone else; a dealer a stop is
+    // handed to (run_stops.worker_id) gets only theirs.
+    const handedTo = [...new Set(runStops.map(s => s.worker_id).filter(id => id && !crew.includes(id)))];
+    for (const workerId of [...crew, ...handedTo]) {
+      const onCrew = crew.includes(workerId);
+      const myStops = runStops.filter(s => (s.worker_id ? s.worker_id === workerId : onCrew));
+      if (!myStops.length) { results.skipped++; continue; }
       const worker = workersById[workerId];
       if (!worker?.email || sentSet.has(`${run.id}:${workerId}`)) { results.skipped++; continue; }
-      const teammateId = crew.find(id => id !== workerId);
+      const teammateId = onCrew ? crew.find(id => id !== workerId) : null;
       const { subject, html, text } = buildRouteReminder({
         run, truck: trucksById[run.truck_id], worker, teammate: teammateId ? workersById[teammateId] : null,
-        stops: runStops, loads: loads.filter(l => l.run_id === run.id), allocations, eventsById, officePhone
+        stops: myStops, loads: onCrew ? loads.filter(l => l.run_id === run.id) : [], allocations, eventsById, officePhone
       });
       try {
         const r = await fetchImpl('https://api.resend.com/emails', {
@@ -193,7 +202,7 @@ export async function sendRouteReminders({ now = businessNow(), env = process.en
         // Push to their phone too, if they turned notifications on (never throws).
         if (pushImpl) {
           const vehicle = run.is_personal ? 'doing a delivery in your own vehicle' : `on the ${trucksById[run.truck_id]?.name || ''} truck`.replace('  ', ' ');
-          await pushImpl([workerId], routeReminderNotification({ vehicleLabel: vehicle, runDate: run.run_date, stopCount: runStops.length }));
+          await pushImpl([workerId], routeReminderNotification({ vehicleLabel: vehicle, runDate: run.run_date, stopCount: myStops.length }));
         }
       } catch (err) {
         results.errors.push({ runId: run.id, workerId, error: err.message });

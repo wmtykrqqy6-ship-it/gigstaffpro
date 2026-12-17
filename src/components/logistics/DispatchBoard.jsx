@@ -328,10 +328,13 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
       for (const r of plan.newRuns) {
         const created = await createRun(date, r.truck_id, {
           ...(r.worker1_id ? { worker1_id: r.worker1_id } : {}),
-          ...(r.worker2_id ? { worker2_id: r.worker2_id } : {})
+          ...(r.worker2_id ? { worker2_id: r.worker2_id } : {}),
+          ...(r.solo ? { solo: true } : {})
         });
         runIds[r.key] = created.id;
         firstLoadOf[r.key] = created.firstLoad;
+        // A truck a dealer only takes out to deal + pick up carries nothing out.
+        if (!plan.newLoads.some(l => l.run.key === r.key)) await deleteLoad(created.firstLoad.id);
       }
       const runId = (ref) => ref.id || runIds[ref.key];
       const loadIds = {};
@@ -363,7 +366,8 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
         if (!(rid in nextSeq)) nextSeq[rid] = current.stops.filter(st => st.run_id === rid).reduce((m, st) => Math.max(m, st.sequence || 0), 0);
         return {
           run_id: rid, load_id: loadId(x.load), event_id: x.event_id, stop_type: x.stop_type,
-          scheduled_start: x.scheduled_start, scheduled_end: x.scheduled_end, sequence: ++nextSeq[rid]
+          scheduled_start: x.scheduled_start, scheduled_end: x.scheduled_end, sequence: ++nextSeq[rid],
+          ...(x.worker_id ? { worker_id: x.worker_id } : {})
         };
       }));
       note = {
@@ -828,6 +832,15 @@ function RunCard({
   // Work/pickup stops for events no trip carries (rare: added by hand).
   const orphanEvening = evening.filter(s => !(s.event_id in firstTripFor));
 
+  // A pickup on another vehicle (e.g. the dealer takes a truck out for it).
+  const pickupElsewhere = (eventId) => {
+    const st = day.stops.find(x => x.event_id === eventId && x.stop_type === 'pickup' && x.run_id !== run.id);
+    if (!st) return null;
+    const other = day.runs.find(r => r.id === st.run_id);
+    const who = st.worker_id ? workersById[st.worker_id]?.name : null;
+    return `${who ? `${who}, ` : ''}${label(other)}`;
+  };
+
   const timeRow = (stop, label, onRemove) => (
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="text-xs font-semibold text-gray-600 w-16">{label}</span>
@@ -897,6 +910,7 @@ function RunCard({
           truck={truck}
           day={day}
           eventsById={eventsById}
+          workersById={workersById}
           fmt={fmt}
           carryover={carryover}
           onOpenLoadSheet={onOpenLoadSheet}
@@ -1008,7 +1022,9 @@ function RunCard({
                         : <p className="text-xs text-amber-800">No delivery stop for this trip.</p>}
                       {showEvening && (pickup
                         ? timeRow(pickup, 'Pick up', () => onDeleteStop(pickup))
-                        : <button onClick={() => onAddEveningStop('pickup', eventId)} className="text-xs text-red-900 hover:underline">+ Add pickup</button>)}
+                        : pickupElsewhere(eventId)
+                          ? <p className="text-xs text-purple-800">Picked up by {pickupElsewhere(eventId)}</p>
+                          : <button onClick={() => onAddEveningStop('pickup', eventId)} className="text-xs text-red-900 hover:underline">+ Add pickup</button>)}
                       {showEvening && work && (
                         <>
                           {timeRow(work, 'Dealing', () => onDeleteStop(work))}
@@ -1066,7 +1082,10 @@ function RunCard({
         <div className="px-4 py-2 border-b space-y-1.5">
           {orphanEvening.map(s => (
             <div key={s.id}>
-              <div className="text-xs text-gray-700 font-medium">{eventsById[s.event_id]?.name}</div>
+              <div className="text-xs text-gray-700 font-medium">
+                {eventsById[s.event_id]?.name}
+                {s.worker_id && <span className="font-normal text-purple-800"> · {workersById[s.worker_id]?.name || 'Dealer'} takes the truck out, deals and brings the gear back</span>}
+              </div>
               {timeRow(s, STOP_LABELS[s.stop_type], () => onDeleteStop(s))}
             </div>
           ))}
@@ -1114,8 +1133,8 @@ function RunCard({
 // The truck at a glance: per trip when it leaves, how full it is, what to
 // unload first, and the stops in order with their times. Editing lives
 // behind "Change times, tables or order".
-function CompactRoute({ trips, evening, truck, day, eventsById, fmt, carryover, onOpenLoadSheet }) {
-  const name = (s) => eventsById[s.event_id]?.name || 'Event';
+function CompactRoute({ trips, evening, truck, day, eventsById, workersById = {}, fmt, carryover, onOpenLoadSheet }) {
+  const name = (s) => `${eventsById[s.event_id]?.name || 'Event'}${s.worker_id ? ` (${workersById[s.worker_id]?.name || 'dealer'} takes the truck)` : ''}`;
   const verb = { deliver: 'Drop off', work: 'Dealing', pickup: 'Pick up', warehouse: 'Warehouse' };
   const times = (s) => (s.scheduled_start ? `${fmt(s.scheduled_start)}${s.scheduled_end && s.stop_type !== 'pickup' ? `–${fmt(s.scheduled_end)}` : ''}` : 'no time');
   return (

@@ -246,13 +246,28 @@ export async function loadChecks(stopIds) {
 export async function loadWorkerRoutes(workerId, fromDate, toDate) {
   // Interpolated into a PostgREST filter string below, so only a UUID.
   if (!/^[0-9a-f-]{36}$/i.test(String(workerId))) return { mine: [], day: { runs: [], loads: [], allocations: [], stops: [] } };
-  const mine = must(await supabase
+  const crewRuns = must(await supabase
     .from('daily_runs')
     .select('*')
     .or(`worker1_id.eq.${workerId},worker2_id.eq.${workerId}`)
     .gte('run_date', fromDate)
     .lte('run_date', toDate)
     .order('run_date')) || [];
+  // Trucks they take out for a stop handed to them (run_stops.worker_id: a
+  // dealer who takes a truck out to deal and pick up). Before that column
+  // exists, this lookup fails and is skipped.
+  let handed = [];
+  const { data: handedStops, error: handedError } = await supabase
+    .from('run_stops').select('run_id').eq('worker_id', workerId);
+  if (!handedError && handedStops?.length) {
+    const have = new Set(crewRuns.map(r => r.id));
+    const ids = [...new Set(handedStops.map(x => x.run_id))].filter(id => !have.has(id));
+    if (ids.length) {
+      handed = must(await supabase.from('daily_runs').select('*').in('id', ids)
+        .gte('run_date', fromDate).lte('run_date', toDate)) || [];
+    }
+  }
+  const mine = [...crewRuns, ...handed].sort((a, b) => a.run_date.localeCompare(b.run_date));
   if (!mine.length) return { mine, day: { runs: [], loads: [], allocations: [], stops: [] } };
   const dates = [...new Set(mine.map(r => r.run_date))];
   const allRuns = must(await supabase.from('daily_runs').select('*').in('run_date', dates)) || [];

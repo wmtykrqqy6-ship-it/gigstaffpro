@@ -420,7 +420,12 @@ export function computeDayConflicts(input) {
 
     for (const s of runStops) {
       if (s.stop_type !== 'work') continue;
-      if (!shifts.some(sh => sh.eventId === s.event_id)) {
+      // A stop done by someone else (a dealer taking the truck out) is
+      // staffed when that person is on the event.
+      const staffed = s.worker_id
+        ? dealingShifts([s.worker_id], assignments, eventsById, date).some(sh => sh.eventId === s.event_id)
+        : shifts.some(sh => sh.eventId === s.event_id);
+      if (!staffed) {
         push('warning', 'work-unstaffed', `${truckName(run)} has a work stop at ${eventName(s.event_id)}, but neither team member is staffed on it — assign them from Events`, { runId: run.id, eventId: s.event_id, stopId: s.id });
       }
     }
