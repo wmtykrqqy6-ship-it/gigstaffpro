@@ -20,7 +20,7 @@ const run = (input) => planDay({ date: DATE, trucks: TRUCKS, day: {}, travel: fl
 
 describe('settings and helpers', () => {
   it('fills in defaults', () => {
-    expect(planningSettings(null)).toEqual({ warehouse_address: '', load_minutes: 45, dropoff_minutes: { easy: 30, normal: 60, hard: 120 } });
+    expect(planningSettings(null)).toEqual({ warehouse_address: '', load_minutes: 45, far_minutes: 60, dropoff_minutes: { easy: 30, normal: 60, hard: 120 } });
     expect(planningSettings({ load_minutes: '20', dropoff_minutes: { hard: 90 } }).dropoff_minutes.hard).toBe(90);
     expect(planningSettings({ load_minutes: -5 }).load_minutes).toBe(45);
   });
@@ -200,6 +200,46 @@ describe('planDay', () => {
     const plan = run({ events: [a, b], equipmentByEvent: { A: bj(2), B: bj(2) } });
     const pickups = plan.stops.filter(s => s.stop_type === 'pickup').map(s => s.scheduled_start);
     expect(pickups).toEqual(['22:00', '23:00']); // 30 min teardown + 30 min drive
+  });
+
+  describe('far-away parties', () => {
+    // 'F' is 90 minutes from the warehouse; everything else 30.
+    const farTravel = (from, to) => ((from === 'warehouse' && to === 'F') || (from === 'F' && to === 'warehouse') ? 90 : 30);
+
+    it('get the Yellow truck first, even when a nearby party is due earlier', () => {
+      const near = ev('N', { setup_start: '12:00', setup_end: '13:00' });
+      const farParty = ev('F', { setup_start: '15:00', setup_end: '17:00' });
+      const plan = run({ events: [near, farParty], equipmentByEvent: { N: bj(6), F: bj(6) }, travel: farTravel });
+      const truckFor = (id) => {
+        const st = plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === id);
+        const load = plan.newLoads.find(l => l.key === st.load.key);
+        return plan.newRuns.find(r => r.key === load.run.key).truck_id;
+      };
+      expect(truckFor('F')).toBe('tY');
+      expect(plan.placed.find(p => p.eventId === 'F').far).toBe(true);
+    });
+
+    it('go on Black when they would only squeeze onto Yellow', () => {
+      const plan = run({ events: [ev('F')], equipmentByEvent: { F: bj(12) }, travel: farTravel });
+      expect(plan.newRuns[0].truck_id).toBe('tB');
+    });
+
+    it('take a fresh Yellow over riding along on a bigger truck', () => {
+      const near = ev('N', { setup_start: '11:00', setup_end: '12:00' });
+      const near2 = ev('M', { setup_start: '10:00', setup_end: '11:00' });
+      const farParty = ev('F', { setup_start: '13:00', setup_end: '18:00' });
+      // M fills Yellow's first trip, N goes on Black... F (far) is planned
+      // first, so it gets Yellow.
+      const plan = run({ events: [near, near2, farParty], equipmentByEvent: { N: bj(12), M: bj(6), F: bj(4) }, travel: farTravel });
+      const st = plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === 'F');
+      const load = plan.newLoads.find(l => l.key === st.load.key);
+      expect(plan.newRuns.find(r => r.key === load.run.key).truck_id).toBe('tY');
+    });
+
+    it('far_minutes 0 turns the rule off', () => {
+      const plan = run({ events: [ev('F')], equipmentByEvent: { F: bj(2) }, travel: farTravel, settings: { far_minutes: 0 } });
+      expect(plan.placed[0].far).toBe(false);
+    });
   });
 
   it('never picks a personal vehicle', () => {

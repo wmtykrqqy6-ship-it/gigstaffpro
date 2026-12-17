@@ -548,6 +548,9 @@ export default function DispatchBoard({ events = [], trucks = [], workers = [], 
           {planNote.placed.filter(p => p.split).map(p => (
             <div key={p.eventId} className="pl-6">• {eventsById[p.eventId]?.name} is too big for one truck, so it's split across {p.truckIds.map(id => trucksById[id]?.name).join(' + ')}.</div>
           ))}
+          {planNote.placed.filter(p => p.far && !p.split).map(p => (
+            <div key={`far-${p.eventId}`} className="pl-6">• {eventsById[p.eventId]?.name} is far away, so it gets the smallest truck that fits ({trucksById[p.truckIds[0]]?.name}).</div>
+          ))}
           {planNote.placed.filter(p => p.squeezed && !p.split).map(p => (
             <div key={p.eventId} className="pl-6">• {eventsById[p.eventId]?.name} is a tight fit on {trucksById[p.truckIds[0]]?.name}.</div>
           ))}

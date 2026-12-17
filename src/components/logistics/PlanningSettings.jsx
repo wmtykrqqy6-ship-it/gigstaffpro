@@ -13,6 +13,7 @@ export default function PlanningSettings({ value, defaultWarehouse = '', onSaved
   const toForm = (v) => ({
     warehouse_address: v.warehouse_address,
     load_minutes: String(v.load_minutes),
+    far_minutes: String(v.far_minutes),
     easy: String(v.dropoff_minutes.easy),
     normal: String(v.dropoff_minutes.normal),
     hard: String(v.dropoff_minutes.hard)
@@ -25,6 +26,7 @@ export default function PlanningSettings({ value, defaultWarehouse = '', onSaved
     const next = planningSettings({
       warehouse_address: form.warehouse_address,
       load_minutes: form.load_minutes,
+      far_minutes: form.far_minutes,
       dropoff_minutes: { easy: form.easy, normal: form.normal, hard: form.hard }
     });
     setSaving(true);
@@ -75,10 +77,12 @@ export default function PlanningSettings({ value, defaultWarehouse = '', onSaved
       </label>
       <div className="flex flex-wrap gap-6">
         {minutes('load_minutes', 'Loading a reload trip')}
+        {minutes('far_minutes', 'Far away = this long a drive or more')}
         {minutes('easy', 'Drop-off at an Easy venue')}
         {minutes('normal', 'Drop-off at a Normal venue')}
         {minutes('hard', 'Drop-off at a Hard venue')}
       </div>
+      <p className="text-xs text-gray-500">Far-away parties get the smallest truck that fits: Yellow, then Black, then White. 0 turns this off.</p>
       <button
         onClick={save}
         disabled={saving}

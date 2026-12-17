@@ -28,6 +28,9 @@
 //      3. a truck not used yet that day (priority order: Yellow, Black, White).
 //    If nothing is green, the first option that fits with a squeeze (yellow).
 //    A party too big for any one truck is split across new trucks.
+//  - Far-away parties (drive of an hour or more, setting far_minutes) are
+//    planned first and take the smallest truck that fits normally, Yellow,
+//    then Black, then White, even over sharing a trip.
 //  - Each truck's last trip then slides as late as its windows allow, so the
 //    last setup finishes right before its party (crew isn't sitting around).
 //  - Pickups at the party's end time; a second pickup on the same truck waits
@@ -48,6 +51,7 @@ export const DIFFICULTY_LABELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard' 
 export const DEFAULT_PLANNING = {
   warehouse_address: '',
   load_minutes: 45,
+  far_minutes: 60,
   dropoff_minutes: { easy: 30, normal: 60, hard: 120 }
 };
 
@@ -60,6 +64,7 @@ export function planningSettings(value) {
   return {
     warehouse_address: String(v.warehouse_address || '').trim(),
     load_minutes: num(v.load_minutes, DEFAULT_PLANNING.load_minutes),
+    far_minutes: num(v.far_minutes, DEFAULT_PLANNING.far_minutes),
     dropoff_minutes: {
       easy: num(drop.easy, DEFAULT_PLANNING.dropoff_minutes.easy),
       normal: num(drop.normal, DEFAULT_PLANNING.dropoff_minutes.normal),
@@ -264,7 +269,16 @@ export function planDay(input) {
     dropOf(ev.id);
     todo.push(ev);
   }
+  // Far-away parties (an hour or more from the warehouse, by default): they
+  // get first pick of the trucks, smallest that fits first (Dylan,
+  // 2026-12-17: "if the event is far away we want to drive the yellow truck
+  // if it will fit, then the black and last the white").
+  const far = new Set(todo.filter(ev => {
+    const m = travel('warehouse', ev.id);
+    return Number.isFinite(m) && settings.far_minutes > 0 && m >= settings.far_minutes;
+  }).map(ev => ev.id));
   todo.sort((a, b) => {
+    if (far.has(a.id) !== far.has(b.id)) return far.has(a.id) ? -1 : 1;
     const wa = deliveryWindow(a, dropFor[a.id]);
     const wb = deliveryWindow(b, dropFor[b.id]);
     return wa.latestFinish - wb.latestFinish || wa.target - wb.target;
@@ -472,7 +486,15 @@ export function planDay(input) {
       if (status !== 'red') candidates.push({ kind: 'new', truck, timing, status });
     }
 
-    const pick = candidates.find(c => c.status === 'green') || candidates.find(c => c.status === 'yellow');
+    const truckOf = (c) => (c.vehicle ? c.vehicle.truck : c.truck);
+    const ranked = far.has(ev.id)
+      ? candidates
+        .map((c, i) => ({ c, i }))
+        .sort((x, y) => RANK[x.c.status] - RANK[y.c.status] ||
+          (truckOf(x.c).priority ?? 99) - (truckOf(y.c).priority ?? 99) || x.i - y.i)
+        .map(x => x.c)
+      : candidates;
+    const pick = ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
     if (pick) {
       const vehicle = pick.vehicle || ensureVehicle(pick.truck);
       let trip;
@@ -487,7 +509,7 @@ export function planDay(input) {
       } else trip = newTrip(vehicle, pick.timing);
       writeDelivery(vehicle, trip, ev, required, pick.timing);
       writeEvening(vehicle, ev);
-      out.placed.push({ eventId: ev.id, truckIds: [vehicle.truck.id], squeezed: pick.status === 'yellow', split: false });
+      out.placed.push({ eventId: ev.id, truckIds: [vehicle.truck.id], squeezed: pick.status === 'yellow', split: false, far: far.has(ev.id) });
       continue;
     }
 
