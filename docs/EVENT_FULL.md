@@ -13,8 +13,8 @@ get on an event.
   confirmed or admin-assigned; pending, standby, rejected and cancelled don't
   count) **and** the standby list has reached the limit. Or when an admin
   marks it Full.
-- **Mark Full / Reopen.** `events.marked_full`. The "Mark Full" button on each
-  event in Events (and the "Mark Full now" box on the event form) closes an
+- **Mark Full / Reopen.** `events.marked_full`. The "Mark Full" button in each
+  event's opened row in Events (and the "Mark Full now" box on the event form) closes an
   event early; "Reopen" undoes it.
 - **What full does:**
   - Workers who aren't on the event (assigned, pending or on standby) no

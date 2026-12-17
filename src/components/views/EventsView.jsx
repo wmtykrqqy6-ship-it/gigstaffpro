@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Clock, MapPin, Users, User, Phone, Plus, Edit, Trash2, Send, SlidersHorizontal, AlertCircle, MessageSquare } from 'lucide-react';
+import { Calendar, MapPin, Users, User, Phone, Plus, Edit, Trash2, Send, SlidersHorizontal, AlertCircle, MessageSquare, ChevronDown } from 'lucide-react';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
-import { getPositionKey, getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
+import { isAssignmentFilled } from '../../utils/positionHelpers';
+import { positionStaffing, eventUrgency } from '../../utils/eventRow';
 import { supabase } from '../../supabaseClient';
 import { eventFullness } from '../../utils/eventFull';
 
@@ -26,6 +27,8 @@ export default function EventsView({
   const [sortBy, setSortBy] = useState('date');
   const [locations, setLocations] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
+  // Which event row is opened (one at a time)
+  const [expandedId, setExpandedId] = useState(null);
 
   // Scope events by global location context first
   const scopedEvents = activeLocation === 'all'
@@ -50,11 +53,6 @@ export default function EventsView({
       case 'archived': return 'bg-gray-100 text-gray-600';
       default: return 'bg-gray-100 text-gray-800';
     }
-  };
-
-  const formatDate = (dateString) => {
-    const date = parseDateSafe(dateString);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   const getEventStaffingStatus = (event) => {
@@ -328,106 +326,179 @@ export default function EventsView({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6">
+        <div className="bg-white rounded-lg shadow divide-y divide-gray-200 overflow-hidden">
           {sortedEvents.map(event => {
             const staffingStatus = getEventStaffingStatus(event);
             const isFullyStaffed = staffingStatus.filled >= staffingStatus.total && staffingStatus.total > 0;
-            const standbyCount = assignments.filter(a => a.event_id === event.id && a.status === 'standby').length;
             const statusCounts = getEventStatusCounts(event);
             const fullness = eventFullness(event, assignments);
-            
-            return (
-            <div key={event.id} className="bg-white rounded-lg shadow hover:shadow-md transition-shadow">
-              <div className="p-4 md:p-6">
+            const positionRows = positionStaffing(event, assignments);
+            const openPositions = positionRows.filter(p => p.open > 0);
+            const urgency = openPositions.length > 0 ? eventUrgency(event) : null;
+            const isOpen = expandedId === event.id;
+            const eventDate = parseDateSafe(event.date);
+            const validDate = !!event.date && !isNaN(eventDate);
 
-                {/* Mobile-friendly header */}
-                <div className="mb-4">
-                  {/* Row 1: Name + icon buttons */}
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <h3 className="text-xl font-bold text-gray-900 leading-tight">{event.name}</h3>
-                    <div className="flex items-center space-x-1 flex-shrink-0">
-                      <button
-                        onClick={() => onOpenInviteModal && onOpenInviteModal(event)}
-                        className="text-purple-600 hover:text-purple-800 p-2 hover:bg-purple-50 rounded transition-colors"
-                        title="Invite workers"
-                      >
-                        <Send size={18} />
-                      </button>
-                      <button 
-                        onClick={() => onOpenEditEvent(event)}
-                        className="text-blue-600 hover:text-blue-800 p-2 hover:bg-blue-50 rounded transition-colors"
-                        title="Edit event"
-                      >
-                        <Edit size={18} />
-                      </button>
-                      <button 
-                        onClick={() => onDeleteEvent(event.id)}
-                        className="text-red-600 hover:text-red-800 p-2 hover:bg-red-50 rounded transition-colors"
-                        title="Delete event"
-                      >
-                        <Trash2 size={18} />
-                      </button>
+            const badges = (
+              <div className="flex flex-wrap gap-1">
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(event.status)}`}>
+                  {event.status === 'needs-staff' ? 'Needs Staff' : (event.status || '').charAt(0).toUpperCase() + (event.status || '').slice(1)}
+                </span>
+                {event.invite_only && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">🔒 Invite Only</span>
+                )}
+                {statusCounts.pending > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">{statusCounts.pending} pending</span>
+                )}
+                {statusCounts.standby > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+                    {statusCounts.standby}/{fullness.standbyLimit} standby
+                  </span>
+                )}
+                {fullness.full && (
+                  <span
+                    className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-800 text-white"
+                    title="Workers who aren't on this event no longer see it"
+                  >
+                    {fullness.markedFull ? 'Full (closed)' : 'Full'}
+                  </span>
+                )}
+              </div>
+            );
+
+            const staffing = staffingStatus.total > 0 && (
+              <div>
+                <div className="text-sm font-semibold text-gray-900">{staffingStatus.filled} / {staffingStatus.total} staffed</div>
+                <div className="h-1.5 bg-gray-200 rounded-full mt-1 overflow-hidden">
+                  <div
+                    className={`h-full ${isFullyStaffed ? 'bg-green-500' : 'bg-orange-500'}`}
+                    style={{ width: `${Math.min(100, staffingStatus.percentage)}%` }}
+                  />
+                </div>
+              </div>
+            );
+
+            return (
+            <div key={event.id} className={isOpen ? 'bg-gray-50' : ''}>
+              {/* Compact row: tap to open details and actions */}
+              <button
+                type="button"
+                onClick={() => setExpandedId(isOpen ? null : event.id)}
+                aria-expanded={isOpen}
+                className="w-full text-left flex items-center gap-3 md:gap-4 px-3 md:px-4 py-3 hover:bg-gray-50 transition-colors"
+              >
+                <div className="w-12 flex-shrink-0 text-center leading-tight">
+                  {validDate ? (
+                    <>
+                      <div className="text-[11px] uppercase text-gray-500">{eventDate.toLocaleDateString('en-US', { weekday: 'short' })}</div>
+                      <div className="text-xl font-bold text-gray-900">{eventDate.getDate()}</div>
+                      <div className="text-[11px] uppercase text-gray-500">{eventDate.toLocaleDateString('en-US', { month: 'short' })}</div>
+                    </>
+                  ) : (
+                    <div className="text-xs text-gray-400">No date</div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-gray-900 truncate">{event.name}</div>
+                  <div className="text-sm text-gray-600 truncate">
+                    {formatTime(event.time, timeFormat)}{event.end_time ? ` – ${formatTime(event.end_time, timeFormat)}` : ''}
+                    {event.venue ? ` · ${event.venue}${event.room ? ` - ${event.room}` : ''}` : ''}
+                  </div>
+                  {urgency && (
+                    <div className={`text-xs mt-0.5 flex items-start gap-1 ${urgency.level === 'red' ? 'text-red-700' : 'text-amber-700'}`}>
+                      <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />
+                      <span>
+                        <strong>{urgency.label}</strong>
+                        {' · open: '}
+                        {openPositions.map(p => `${p.label} ${p.open}`).join(', ')}
+                      </span>
                     </div>
+                  )}
+                  {/* Small screens: badges and staffing under the name */}
+                  <div className="md:hidden mt-2 flex items-end justify-between gap-3">
+                    {badges}
+                    <div className="w-28 flex-shrink-0">{staffing}</div>
                   </div>
-                  {/* Row 2: Status badges */}
-                  <div className="flex flex-wrap gap-2 mb-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(event.status)}`}>
-                      {event.status === 'needs-staff' ? 'Needs Staff' : event.status.charAt(0).toUpperCase() + event.status.slice(1)}
-                    </span>
-                    {event.invite_only && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
-                        🔒 Invite Only
-                      </span>
+                </div>
+
+                <div className="hidden md:block w-48 flex-shrink-0">{badges}</div>
+                <div className="hidden md:block w-32 flex-shrink-0">{staffing}</div>
+                <ChevronDown
+                  size={18}
+                  className={`flex-shrink-0 text-gray-400 transition-transform ${isOpen ? '' : '-rotate-90'}`}
+                />
+              </button>
+
+              {isOpen && (
+                <div className="px-3 md:px-4 pb-4 md:pl-20 space-y-3 text-sm text-gray-700">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">
+                    {(event.client || event.client_contact) && (
+                      <p className="flex items-center gap-1.5">
+                        <User size={14} className="text-gray-400" />
+                        <span>{event.client}</span>
+                        {event.client_contact && (
+                          <>
+                            <Phone size={14} className="text-gray-400 ml-2" />
+                            <span>{event.client_contact}</span>
+                          </>
+                        )}
+                      </p>
                     )}
-                    {staffingStatus.total > 0 && (
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                        isFullyStaffed ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'
-                      }`}>
-                        {staffingStatus.filled}/{staffingStatus.total} staffed
-                      </span>
+                    {event.address && (
+                      <p className="flex items-center gap-1.5">
+                        <MapPin size={14} className="text-gray-400" />
+                        <span>{event.address}</span>
+                      </p>
                     )}
-                    {standbyCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
-                        {standbyCount}/{fullness.standbyLimit} on standby
-                      </span>
-                    )}
-                    {fullness.full && (
-                      <span
-                        className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-800 text-white"
-                        title="Workers who aren't on this event no longer see it"
-                      >
-                        {fullness.markedFull ? 'Full (closed by admin)' : 'Full'}
-                      </span>
-                    )}
+                    <p>
+                      <span className="font-semibold">Workers:</span>{' '}
+                      Confirmed {statusCounts.confirmed} · Pending {statusCounts.pending} · Invited {statusCounts.invited} · Standby {statusCounts.standby}
+                      {statusCounts.confirmed > 0 && ` · Checked in ${statusCounts.checkedIn}/${statusCounts.confirmed}`}
+                    </p>
+                    {event.dress_code && <p><span className="font-semibold">Dress code:</span> {event.dress_code}</p>}
+                    {event.parking && <p><span className="font-semibold">Parking:</span> {event.parking}</p>}
+                    {event.notes && <p className="md:col-span-2"><span className="font-semibold">Notes:</span> {event.notes}</p>}
                   </div>
-                  {/* Status summary — the one-glance "am I staffed" line */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 px-3 py-2 bg-gray-50 rounded-lg text-sm">
-                    <span className={statusCounts.confirmed > 0 ? 'text-green-700 font-semibold' : 'text-gray-400'}>
-                      Confirmed: {statusCounts.confirmed}
-                    </span>
-                    <span className={statusCounts.pending > 0 ? 'text-yellow-700 font-semibold' : 'text-gray-400'}>
-                      Pending: {statusCounts.pending}
-                    </span>
-                    <span className={statusCounts.invited > 0 ? 'text-purple-700 font-semibold' : 'text-gray-400'}>
-                      Invited: {statusCounts.invited}
-                    </span>
-                    <span className={statusCounts.standby > 0 ? 'text-orange-700 font-semibold' : 'text-gray-400'}>
-                      Standby: {statusCounts.standby}
-                    </span>
-                    {statusCounts.confirmed > 0 && (
-                      <span className={statusCounts.checkedIn > 0 ? 'text-blue-700 font-semibold' : 'text-gray-400'}>
-                        Checked In: {statusCounts.checkedIn}/{statusCounts.confirmed}
-                      </span>
-                    )}
-                  </div>
-                  {/* Row 3: Assign Staff / Message Staff - full width on mobile */}
-                  <div className="flex flex-col sm:flex-row gap-2">
+
+                  {positionRows.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {positionRows.map((p, idx) => (
+                        <span
+                          key={idx}
+                          className={`text-xs px-2 py-1 rounded ${p.open === 0 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}
+                        >
+                          {p.label} {p.filled}/{p.count}
+                          {p.pending > 0 && ` · ${p.pending} pending`}
+                          {p.standby > 0 && ` · ${p.standby} standby`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => openAssignModal(event)}
-                      className="w-full sm:w-auto bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 flex items-center justify-center space-x-2 text-sm font-medium"
+                      className="bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 flex items-center gap-1.5 text-sm font-medium"
                     >
-                      <Users size={16} />
+                      <Users size={15} />
                       <span>Assign Staff</span>
+                    </button>
+                    {onOpenInviteModal && (
+                      <button
+                        onClick={() => onOpenInviteModal(event)}
+                        className="bg-purple-600 text-white px-3 py-1.5 rounded hover:bg-purple-700 flex items-center gap-1.5 text-sm font-medium"
+                      >
+                        <Send size={15} />
+                        <span>Invite</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => openMessageStaffModal(event)}
+                      className="bg-purple-600 text-white px-3 py-1.5 rounded hover:bg-purple-700 flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <MessageSquare size={15} />
+                      <span>Message Staff</span>
                     </button>
                     {onToggleFull && (
                       <button
@@ -435,7 +506,7 @@ export default function EventsView({
                         title={event.marked_full
                           ? 'Open this event to workers again'
                           : 'Close this event so workers who aren\'t on it stop seeing it'}
-                        className={`w-full sm:w-auto px-4 py-2 rounded flex items-center justify-center text-sm font-medium border ${
+                        className={`px-3 py-1.5 rounded text-sm font-medium border ${
                           event.marked_full
                             ? 'bg-white text-gray-800 border-gray-300 hover:bg-gray-100'
                             : 'bg-gray-800 text-white border-gray-800 hover:bg-gray-700'
@@ -445,181 +516,22 @@ export default function EventsView({
                       </button>
                     )}
                     <button
-                      onClick={() => openMessageStaffModal(event)}
-                      className="w-full sm:w-auto bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700 flex items-center justify-center space-x-2 text-sm font-medium"
+                      onClick={() => onOpenEditEvent(event)}
+                      className="bg-white text-gray-700 border border-gray-300 px-3 py-1.5 rounded hover:bg-gray-100 flex items-center gap-1.5 text-sm font-medium"
                     >
-                      <MessageSquare size={16} />
-                      <span>Message Staff</span>
+                      <Edit size={15} />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      onClick={() => onDeleteEvent(event.id)}
+                      className="bg-white text-red-700 border border-gray-300 px-3 py-1.5 rounded hover:bg-red-50 flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <Trash2 size={15} />
+                      <span>Delete</span>
                     </button>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-                  <div className="flex items-center space-x-2 text-gray-700">
-                    <Calendar size={16} className="text-red-600" />
-                    <span className="text-sm">{formatDate(event.date)}</span>
-                  </div>
-                  <div className="flex items-center space-x-2 text-gray-700">
-                    <Clock size={16} className="text-red-600" />
-                    <span className="text-sm">{formatTime(event.time, timeFormat)}{event.end_time ? ` - ${formatTime(event.end_time, timeFormat)}` : ''}</span>
-                  </div>
-                  <div className="flex items-center space-x-2 text-gray-700">
-                    <MapPin size={16} className="text-red-600" />
-                    <span className="text-sm">{event.venue}{event.room ? ` - ${event.room}` : ''}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-4 text-sm text-gray-600 mb-4">
-                  {event.positions && event.positions.length > 0 && (() => {
-                    // Everything except the non-table-game support roles counts
-                    // as a "dealer" here — real position keys are short game
-                    // names (blackjack, craps, poker, roulette, ...), not
-                    // "..._dealer", so this has to exclude support roles rather
-                    // than match on a "dealer" substring.
-                    const SUPPORT_ROLES = ['host', 'bartender', 'server', 'cashier'];
-                    const dealerCount = event.positions
-                      .filter(p => !SUPPORT_ROLES.includes(p.key || getPositionKey(p.name || p)))
-                      .reduce((sum, p) => sum + p.count, 0);
-                    return (
-                      <div className="flex items-center space-x-1">
-                        <Users size={16} />
-                        <span>{dealerCount} Dealer{dealerCount !== 1 ? 's' : ''} needed</span>
-                      </div>
-                    );
-                  })()}
-                  <div className="flex items-center space-x-1">
-                    <User size={16} />
-                    <span>{event.client}</span>
-                  </div>
-                  {event.client_contact && (
-                    <div className="flex items-center space-x-1">
-                      <Phone size={16} />
-                      <span>{event.client_contact}</span>
-                    </div>
-                  )}
-                </div>
-
-                {event.positions && event.positions.length > 0 && (
-                  <div className="mb-4">
-                    {/* Staffing alert badge */}
-                    {(() => {
-                      const now = new Date();
-                      const [ey, em, ed] = (event.date || '').split('-').map(Number);
-                      if (!ey) return null;
-                      const eventDate = new Date(ey, em - 1, ed);
-                      const daysUntil = Math.ceil((eventDate - new Date().setHours(0,0,0,0)) / (1000*60*60*24));
-                      let hoursUntil = daysUntil * 24;
-                      if (event.time) {
-                        const [th, tm] = event.time.split(':').map(Number);
-                        hoursUntil = (new Date(ey, em-1, ed, th, tm||0) - now) / (1000*60*60);
-                      }
-                      const is24h = hoursUntil >= 0 && hoursUntil <= 24;
-                      const is7day = daysUntil <= 7 && daysUntil >= 0;
-                      if (!is24h && !is7day) return null;
-
-                      const unfilled = event.positions.filter(pos => {
-                        const posKey = pos.key || pos.name;
-                        const filled = assignments.filter(a =>
-                          a.event_id === event.id &&
-                          isAssignmentFilled(a.status) &&
-                          (a.position === posKey || a.position === pos.key || a.position === pos.name)
-                        ).length;
-                        return (pos.count || 1) - filled > 0;
-                      });
-                      if (unfilled.length === 0) return null;
-
-                      return (
-                        <div className={`flex items-start gap-2 px-3 py-2 rounded-lg mb-3 text-sm border ${
-                          is24h
-                            ? 'bg-red-50 border-red-200 text-red-800'
-                            : 'bg-amber-50 border-amber-200 text-amber-800'
-                        }`}>
-                          <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
-                          <span>
-                            <strong>{is24h ? 'Under 24h' : `${daysUntil}d away`}</strong>
-                            {' — '}
-                            {unfilled.map((p, i) => {
-                              const posKey = p.key || p.name;
-                              const filled = assignments.filter(a =>
-                                a.event_id === event.id &&
-                                isAssignmentFilled(a.status) &&
-                                (a.position === posKey || a.position === p.key || a.position === p.name)
-                              ).length;
-                              const open = (p.count || 1) - filled;
-                              return `${getPositionLabel(posKey)} ×${open}${i < unfilled.length - 1 ? ', ' : ''}`;
-                            })}
-                            {' open'}
-                          </span>
-                        </div>
-                      );
-                    })()}
-
-                    <p className="text-xs text-gray-500 mb-2">Staff Needed:</p>
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                      {event.positions.map((pos, idx) => {
-                        const posKey = pos.key || getPositionKey(pos.name || pos);
-                        const posLabel = getPositionLabel(posKey);
-                        const count = pos.count || 1;
-
-                        const filledCount = assignments.filter(a =>
-                          a.event_id === event.id &&
-                          isAssignmentFilled(a.status) &&
-                          (a.position === posKey || a.position === pos.name || a.position === pos.key)
-                        ).length;
-                        const open = Math.max(0, count - filledCount);
-
-                        // Count pending and standby for this position
-                        const pendingCount = assignments.filter(a =>
-                          a.event_id === event.id &&
-                          a.status === 'pending' &&
-                          (a.position === posKey || a.position === pos.name || a.position === pos.key)
-                        ).length;
-
-                        const standbyCount = assignments.filter(a =>
-                          a.event_id === event.id &&
-                          a.status === 'standby' &&
-                          (a.position === posKey || a.position === pos.name || a.position === pos.key)
-                        ).length;
-
-                        return (
-                        <div key={idx} className={`text-sm px-3 py-2 rounded ${open === 0 ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-900'}`}>
-                          <div className="flex justify-between items-center mb-1">
-                            <span className="font-medium">{posLabel}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${open === 0 ? 'bg-green-200' : 'bg-red-200'}`}>
-                              {open === 0 ? '✓ Full' : `${open} needed`}
-                            </span>
-                          </div>
-                          {(pendingCount > 0 || standbyCount > 0) && (
-                            <div className="text-xs text-gray-600 mt-1">
-                              {pendingCount > 0 && <span>{pendingCount} pending</span>}
-                              {pendingCount > 0 && standbyCount > 0 && <span>, </span>}
-                              {standbyCount > 0 && <span className="text-orange-700">{standbyCount} standby</span>}
-                            </div>
-                          )}
-                        </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {(event.dress_code || event.parking || event.address || event.notes) && (
-                  <div className="mt-4 pt-4 border-t space-y-2 text-sm">
-                    {event.dress_code && (
-                      <p className="text-gray-600"><span className="font-semibold">Dress Code:</span> {event.dress_code}</p>
-                    )}
-                    {event.parking && (
-                      <p className="text-gray-600"><span className="font-semibold">Parking:</span> {event.parking}</p>
-                    )}
-                    {event.address && (
-                      <p className="text-gray-600"><span className="font-semibold">Address:</span> {event.address}</p>
-                    )}
-                    {event.notes && (
-                      <p className="text-gray-600"><span className="font-semibold">Notes:</span> {event.notes}</p>
-                    )}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           );
           })}
