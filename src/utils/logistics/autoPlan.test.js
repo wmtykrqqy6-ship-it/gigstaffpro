@@ -202,6 +202,17 @@ describe('planDay', () => {
     expect(pickups).toEqual(['22:00', '23:00']); // 30 min teardown + 30 min drive
   });
 
+  it("picks up only after the truck's last drop-off of the day", () => {
+    // A ends at 15:30, but at that time Yellow is loading for B's reload trip.
+    const a = ev('A', { setup_start: '10:00', setup_end: '11:00', time: '12:00', end_time: '15:30' });
+    const b = ev('B', { setup_start: '16:00', setup_end: '17:00', time: '18:00', end_time: '22:00' });
+    const plan = run({ events: [a, b], equipmentByEvent: { A: bj(9), B: bj(9) } });
+    expect(plan.newRuns).toHaveLength(1);
+    const pickups = Object.fromEntries(plan.stops.filter(s => s.stop_type === 'pickup').map(s => [s.event_id, s.scheduled_start]));
+    // B's drop-off ends 17:00, then 30 min to A.
+    expect(pickups).toEqual({ A: '17:30', B: '22:00' });
+  });
+
   describe('far-away parties', () => {
     // 'F' is 90 minutes from the warehouse; everything else 30.
     const farTravel = (from, to) => ((from === 'warehouse' && to === 'F') || (from === 'F' && to === 'warehouse') ? 90 : 30);
@@ -234,6 +245,33 @@ describe('planDay', () => {
       const st = plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === 'F');
       const load = plan.newLoads.find(l => l.key === st.load.key);
       expect(plan.newRuns.find(r => r.key === load.run.key).truck_id).toBe('tY');
+    });
+
+    // Dylan, 2026-12-17: don't drive out to the far party, come back to set
+    // up a nearby one, then drive back out for the far pickup.
+    const farAll = (from, to) => (from === 'F' || to === 'F' ? 90 : 30);
+    const truckOf = (plan, id) => {
+      const st = plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === id);
+      const load = plan.newLoads.find(l => l.key === st.load.key);
+      return plan.newRuns.find(r => r.key === load.run.key).truck_id;
+    };
+
+    it("keep their truck to themselves when another truck can take the nearby party", () => {
+      const farParty = ev('F', { setup_start: '14:00', setup_end: '17:00', time: '18:00', end_time: '21:00' });
+      const near = ev('G', { setup_start: '15:00', setup_end: '18:00', time: '20:00', end_time: '23:00' });
+      const plan = run({ events: [farParty, near], equipmentByEvent: { F: bj(4), G: bj(4) }, travel: farAll });
+      expect(truckOf(plan, 'F')).toBe('tY');
+      expect(truckOf(plan, 'G')).toBe('tB');
+      // The far truck's only trip slides late: done at 17:00, right before the party.
+      expect(plan.stops.find(x => x.stop_type === 'deliver' && x.event_id === 'F').scheduled_end).toBe('17:00');
+    });
+
+    it('still share their truck when no other truck can do the nearby party', () => {
+      const farParty = ev('F', { setup_start: '10:00', setup_end: '12:00', time: '13:00', end_time: '16:00' });
+      const near = ev('G', { setup_start: '16:00', setup_end: '18:00' });
+      const plan = planDay({ date: DATE, trucks: [YELLOW], day: {}, travel: farAll, events: [farParty, near], equipmentByEvent: { F: bj(4), G: bj(4) } });
+      expect(plan.unplaced).toEqual([]);
+      expect(plan.newRuns).toHaveLength(1);
     });
 
     it('far_minutes 0 turns the rule off', () => {

@@ -31,9 +31,11 @@
 //  - Far-away parties (drive of an hour or more, setting far_minutes) are
 //    planned first and take the smallest truck that fits normally, Yellow,
 //    then Black, then White, even over sharing a trip.
+//    That truck then takes no nearby parties, unless no other truck can.
 //  - Each truck's last trip then slides as late as its windows allow, so the
 //    last setup finishes right before its party (crew isn't sitting around).
-//  - Pickups at the party's end time; a second pickup on the same truck waits
+//  - Pickups at the party's end time, but not before the truck's last
+//    drop-off of the day is done; a second pickup on the same truck waits
 //    for the first to finish plus the drive.
 //  - Personal vehicles are never chosen; they stay a hand decision.
 //  - Crew: new trucks get the first Set Up Driver and Set Up (by rank, then
@@ -368,7 +370,7 @@ export function planDay(input) {
     return { arrive, finish };
   };
 
-  const addPickup = (vehicle, ev) => {
+  const addPickup = (vehicle, ev, notBefore = null) => {
     const end = toMinutes(ev.end_time);
     if (end == null) {
       vehicle.pickups.push({ eventId: ev.id, start: null, finish: null });
@@ -376,6 +378,7 @@ export function planDay(input) {
     }
     const partyStart = toMinutes(ev.time);
     let start = partyStart != null && end <= partyStart ? end + 1440 : end;
+    if (notBefore != null) start = Math.max(start, notBefore);
     const before = vehicle.pickups
       .filter(p => p.start != null && p.start <= start)
       .sort((a, b) => b.finish - a.finish)[0];
@@ -409,6 +412,7 @@ export function planDay(input) {
     out.stops.push(outStop);
   };
 
+  const pendingPickups = [];
   const writeEvening = (vehicle, ev) => {
     if (vehicle.pickups.some(p => p.eventId === ev.id)) return;
     if (vehicle.run && stops.some(s => s.run_id === vehicle.run.id && s.event_id === ev.id && s.stop_type === 'pickup')) return;
@@ -423,11 +427,13 @@ export function planDay(input) {
         });
       }
     }
-    const start = addPickup(vehicle, ev);
-    out.stops.push({
+    // Timed at the end, once every drop-off time is final (see below).
+    const stop = {
       run: vehicle.ref, load: null, event_id: ev.id, stop_type: 'pickup',
-      scheduled_start: start == null ? null : minutesToTime(start), scheduled_end: null
-    });
+      scheduled_start: null, scheduled_end: null
+    };
+    out.stops.push(stop);
+    pendingPickups.push({ vehicle, ev, stop });
   };
 
   const newTrip = (vehicle, timing) => {
@@ -443,12 +449,17 @@ export function planDay(input) {
     return trip;
   };
 
-  for (const ev of todo) {
-    const required = reqFor[ev.id];
+  // Options for `ev`, in the order of the rules above. With `spareFar`, a
+  // truck already taking a far-away party is left out for nearby parties
+  // (Dylan, 2026-12-17: don't drive 90 miles out, come back to set up a
+  // nearby party, then drive back out for the far pickup).
+  const optionsFor = (ev, required, spareFar) => {
     const candidates = [];
+    const skip = (v) => spareFar && v.farOnly && !far.has(ev.id);
 
     // 1. End of a trip already going out (or an empty trip added by hand).
     for (const v of vehicles) {
+      if (skip(v)) continue;
       for (const trip of v.trips) {
         if (!trip.route.length && isEmpty(trip.counts)) {
           const earlier = v.trips.filter(t => t.sequence < trip.sequence && t.route.length);
@@ -468,6 +479,7 @@ export function planDay(input) {
     }
     // 2. A reload trip on a truck already out.
     for (const v of vehicles) {
+      if (skip(v)) continue;
       const lastTrip = v.trips.slice().sort((a, b) => b.sequence - a.sequence)[0];
       if (lastTrip && !lastTrip.route.length) continue; // its empty trip is option 1
       const back = lastTrip ? tripReturn(lastTrip) : null;
@@ -485,18 +497,28 @@ export function planDay(input) {
       const status = checkLoadCapacity(truck, required).status;
       if (status !== 'red') candidates.push({ kind: 'new', truck, timing, status });
     }
+    return candidates;
+  };
+
+  for (const ev of todo) {
+    const required = reqFor[ev.id];
 
     const truckOf = (c) => (c.vehicle ? c.vehicle.truck : c.truck);
-    const ranked = far.has(ev.id)
-      ? candidates
-        .map((c, i) => ({ c, i }))
-        .sort((x, y) => RANK[x.c.status] - RANK[y.c.status] ||
-          (truckOf(x.c).priority ?? 99) - (truckOf(y.c).priority ?? 99) || x.i - y.i)
-        .map(x => x.c)
-      : candidates;
-    const pick = ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
+    const choose = (candidates) => {
+      const ranked = far.has(ev.id)
+        ? candidates
+          .map((c, i) => ({ c, i }))
+          .sort((x, y) => RANK[x.c.status] - RANK[y.c.status] ||
+            (truckOf(x.c).priority ?? 99) - (truckOf(y.c).priority ?? 99) || x.i - y.i)
+          .map(x => x.c)
+        : candidates;
+      return ranked.find(c => c.status === 'green') || ranked.find(c => c.status === 'yellow');
+    };
+    // A nearby party rides with a far-away one's truck only if nothing else works.
+    const pick = choose(optionsFor(ev, required, true)) || choose(optionsFor(ev, required, false));
     if (pick) {
       const vehicle = pick.vehicle || ensureVehicle(pick.truck);
+      if (far.has(ev.id)) vehicle.farOnly = true;
       let trip;
       if (pick.kind === 'append') trip = pick.trip;
       else if (pick.kind === 'empty') {
@@ -536,6 +558,7 @@ export function planDay(input) {
     }
     for (const { truck, taken } of parts) {
       const vehicle = ensureVehicle(truck);
+      if (far.has(ev.id)) vehicle.farOnly = true;
       const trip = newTrip(vehicle, timing);
       writeDelivery(vehicle, trip, ev, taken, timing);
     }
@@ -579,6 +602,29 @@ export function planDay(input) {
       last.depart = depart;
       if (last.loadOut) last.loadOut.depart_time = minutesToTime(depart);
     }
+  }
+
+  // ---- Pickups ----
+  // At the party's end time, but never while the truck is still out on its
+  // drop-offs: a pickup waits until the truck's last drop-off of the day is
+  // done and it can drive over. A second pickup waits for the first.
+  const partyEnd = (ev) => {
+    const end = toMinutes(ev.end_time);
+    if (end == null) return Infinity;
+    const st = toMinutes(ev.time);
+    return st != null && end <= st ? end + 1440 : end;
+  };
+  pendingPickups.sort((a, b) => partyEnd(a.ev) - partyEnd(b.ev));
+  for (const { vehicle, ev, stop } of pendingPickups) {
+    let lastDrop = null;
+    for (const trip of vehicle.trips) {
+      for (const r of trip.route) {
+        if (r.finish != null && (!lastDrop || r.finish > lastDrop.finish)) lastDrop = r;
+      }
+    }
+    const notBefore = lastDrop ? lastDrop.finish + drive(lastDrop.eventId, ev.id) : null;
+    const start = addPickup(vehicle, ev, notBefore);
+    stop.scheduled_start = start == null ? null : minutesToTime(start);
   }
 
   // ---- Crew for new trucks ----
