@@ -108,8 +108,8 @@
 - ✅ `PaymentCalculatorModal.jsx` Rules-of-Hooks violation — fixed (the no-payment path is a hook, not an early return).
 - ✅ `AssignWorkersModal.jsx` `worker.reliability.toFixed(1)` with no null guard — fixed 2026-10-01 (`?? 5.0`, matching the rest of the code); the reliability sort in the same list now treats a missing score as 5.0 too, so the order matches what's displayed. No live worker had a null score at the time, so it was latent.
 - ❌ Found 2026-11-18 (while adding Local crew first, `docs/LOCAL_PRIORITY.md`), not fixed:
-  - ✅ Resolved 2026-12-16: `api/worker-actions.js` `apply` now refuses invite-only events unless the worker has a live invite or is already on the event, and refuses events outside the worker's rank window (`api/_lib/eventAccess.js`), on top of the local-first window. Rank 1 = 0 days is "no limit" on the server; the worker screen still treats 0 as 14 days (open question for Dylan).
-  - The "catch-up" call to `send-availability-notifications` from the event form has no `x-cron-secret`, so it's refused while `CRON_SECRET` is set; new events wait for the next hourly run to email.
+  - ✅ Resolved 2026-12-16: `api/worker-actions.js` `apply` now refuses invite-only events unless the worker has a live invite or is already on the event, and refuses events outside the worker's rank window (`api/_lib/eventAccess.js`), on top of the local-first window. Rank 1 = 0 days is "no limit" on the server, and since 2026-12-17 on the worker screen and in the new-shift emails too.
+  - ✅ Resolved 2026-12-17: the event form's instant "new shift" email call was refused (no `x-cron-secret`), so new events were only emailed to a rank on the day its window opened, and Rank 1 (0 days) only on the event day. The form now sends the admin's sign-in token, the hourly run catches up any event created in the last 72 hours, and 0 days means no limit.
   - `EventFormModal.jsx` is never passed `warehouses`, so every save writes `events.warehouse_id = null`. Unused elsewhere today.
 
 ### Security (ranked)
