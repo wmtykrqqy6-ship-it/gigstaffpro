@@ -17,6 +17,7 @@ import { roundToQuarterHour } from '../../utils/dateHelpers';
 import { useToast } from '../ui/Toast';
 import { computeLocalPriorityUntil, localPriorityActive, localPriorityTimeLeft, nearestLocationId, LOCAL_PRIORITY_HOURS } from '../../utils/localPriority';
 import { DEFAULT_STANDBY_LIMIT, standbyLimit } from '../../utils/eventFull';
+import { setupWindowError } from '../../utils/setupTime';
 
 // Shared by AddEventModal.jsx and EditEventModal.jsx (both now thin wrappers
 // around this) -- create vs. edit mode is determined entirely by whether
@@ -48,6 +49,8 @@ export default function EventFormModal({
     date: '',
     time: '',
     end_time: '',
+    setup_start: '',
+    setup_end: '',
     venue: '',
     room: '',
     address: '',
@@ -193,6 +196,8 @@ export default function EventFormModal({
       // Rounded to the picker's 15-minute steps, so what's shown is what's saved.
       time: roundToQuarterHour((event.time || '').slice(0, 5)),
       end_time: roundToQuarterHour((event.end_time || '').slice(0, 5)),
+      setup_start: roundToQuarterHour((event.setup_start || '').slice(0, 5)),
+      setup_end: roundToQuarterHour((event.setup_end || '').slice(0, 5)),
       venue: event.venue || '',
       room: event.room || '',
       address: event.address || '',
@@ -438,6 +443,11 @@ export default function EventFormModal({
       notify('Please specify at least one staff position needed');
       return;
     }
+    const setupError = setupWindowError(formData.setup_start, formData.setup_end);
+    if (setupError) {
+      notify(setupError);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -449,6 +459,8 @@ export default function EventFormModal({
         warehouse_id: warehouseId,
         flat_pay_amount: formData.flat_pay_amount === '' ? null : parseFloat(formData.flat_pay_amount),
         standby_limit: standbyLimit(formData),
+        setup_start: formData.setup_start || null,
+        setup_end: formData.setup_end || null,
       };
 
       let insertedId = null;
@@ -509,7 +521,7 @@ export default function EventFormModal({
   const closeAndReset = () => {
     setFormData({
       name: '', client: '', client_contact: '', date: '', time: '', end_time: '',
-      venue: '', room: '', address: '', positions: [], dress_code: '', parking: '',
+      setup_start: '', setup_end: '', venue: '', room: '', address: '', positions: [], dress_code: '', parking: '',
       notes: '', status: STATUS.EVENT.CONFIRMED, host_worker_id: null, location_id: null,
       client_id: null, invite_only: false, staffing_mode: 'approval', standby_limit: DEFAULT_STANDBY_LIMIT, marked_full: false, flat_pay_amount: '',
       meeting_point_description: '', meeting_point_url: '', meeting_point_lat: null, meeting_point_lng: null
@@ -695,6 +707,28 @@ export default function EventFormModal({
                       <label className="block text-sm font-medium text-gray-700 mb-1">End Time</label>
                       <QuarterHourInput value={formData.end_time} onChange={handleEndTimeChange} />
                     </div>
+                  </div>
+
+                  {/* Setup time or window for the delivery crew (docs/LOGISTICS.md). */}
+                  <div className="md:col-span-2 min-w-0">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Setup Time</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <QuarterHourInput value={formData.setup_start} onChange={(v) => setFormData(f => ({ ...f, setup_start: v }))} />
+                      <span className="text-sm text-gray-500">to</span>
+                      <QuarterHourInput value={formData.setup_end} onChange={(v) => setFormData(f => ({ ...f, setup_end: v }))} />
+                      {(formData.setup_start || formData.setup_end) && (
+                        <button
+                          type="button"
+                          onClick={() => setFormData(f => ({ ...f, setup_start: '', setup_end: '' }))}
+                          className="text-xs text-gray-500 hover:text-gray-800 underline"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">
+                      When the crew can get in and set up. Leave the second time blank for a single setup time. Shows on the Logistics plan and the crew&apos;s route.
+                    </p>
                   </div>
                 </div>
               </div>

@@ -4,6 +4,7 @@ import { Truck, MapPin, Navigation, CheckCircle, Circle, ChevronDown, ChevronRig
 import { useToast } from '../ui/Toast';
 import MeetingPointCard from '../MeetingPointCard';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
+import { setupLabel } from '../../utils/setupTime';
 import { getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
 import { orderRunStops } from '../../utils/logistics/dispatch';
 import { stopItems, groupItems, checkTypeForStop, pickupUnlocked } from '../../utils/logistics/fieldViews';
@@ -267,6 +268,9 @@ function RouteStop({ number, stop, prevLoadId, tripNumber, event, items, checks,
             {stop.scheduled_end ? ` – ${formatTime(stop.scheduled_end, timeFormat)}` : ''}
             {event?.time && <span className="text-gray-400"> · party {formatTime(event.time, timeFormat)}{event.end_time ? `–${formatTime(event.end_time, timeFormat)}` : ''}</span>}
           </div>
+          {stop.stop_type === 'deliver' && event?.setup_start && (
+            <div className="text-sm font-medium text-blue-800 mt-0.5">{setupLabel(event, timeFormat)}</div>
+          )}
           {event?.address && (
             <a href={mapsUrl(event.address)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-start gap-1 text-sm text-blue-700 hover:underline">
               <MapPin size={14} className="mt-0.5 flex-shrink-0" />
