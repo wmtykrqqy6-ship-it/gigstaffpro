@@ -53,6 +53,12 @@ describe('helpers', () => {
 });
 
 describe('splitEventAcrossLoads', () => {
+  it('leaves fee lines marked Ignore off the truck (dealer travel fee)', () => {
+    const rows = [...GENEVA_ROWS, { line_no: 15, item_name: 'Casino Dealers Travel Fee', size_class: 'ignore', quantity: 1, parent_line_no: 1 }];
+    const out = splitEventAcrossLoads(rows, full('L1'), ['L1']);
+    expect(out.L1.some(i => /travel fee/i.test(i.name))).toBe(false);
+  });
+
   it('one trip gets every item with its accessories', () => {
     const out = splitEventAcrossLoads(GENEVA_ROWS, full('L1'), ['L1']);
     expect(summary(out.L1)).toEqual([

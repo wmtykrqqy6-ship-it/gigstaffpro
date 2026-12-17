@@ -21,6 +21,11 @@ describe('catalog from the price list', () => {
     expect(map.get('casino marquee letters')).toBe('chairs');
   });
 
+  it('fees never take truck space, whatever their setting says', () => {
+    const feeRows = catalogRowsFromPriceItems([{ id: 'f', key: 'travel_fee', name: 'Dealer travel fee', category: 'fee', size_class: 'accessory', goodshuffle_names: ['Casino Dealers Travel Fee'], sort_order: 1 }]);
+    expect(feeRows.map(r => r.size_class)).toEqual(['ignore', 'ignore']);
+  });
+
   it('leaves out items with no truck space yet, and the first item wins a shared name', () => {
     expect(rows.some(r => r.item_id === 'd')).toBe(false);
     expect(rows.find(r => r.name_key === '8ft craps table').item_id).toBe('a');

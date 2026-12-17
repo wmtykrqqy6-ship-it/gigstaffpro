@@ -43,6 +43,10 @@ dealer; Casino War and Let It Ride are game tables with 1 dealer (the Catalog ha
 all bonus game tables take blackjack-size truck space; CASINO Marquee Letters are decor on the price
 list but take chairs' truck space. The old `equipment_catalog` table was dropped the same day with Dylan's OK (`20261210140000_drop_equipment_catalog.sql`, which also has its 26 rows for an undo).
 
+Fees (price list category Fees, e.g. "Casino Dealers Travel Fee", gratuity) are charges, not gear: they
+always count as truck space "Ignore" and never show on load sheets, crew routes or returns (Dylan,
+2026-12-17; `20261217160000_fees_take_no_truck_space.sql` fixed the lines already imported).
+
 ## Staffing from pull sheets
 
 Each catalog item can need staff: a position (from Settings → Positions) and a count per table.
