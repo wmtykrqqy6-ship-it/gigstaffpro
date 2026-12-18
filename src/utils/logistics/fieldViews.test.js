@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   itemKey, apportion, loadOrderOf, splitEventAcrossLoads, mergeItems, groupItems,
   stopItems, buildLoadSheet, checkTypeForStop, expectedReturns, returnReport, pickupUnlocked,
-  itemsLeftOnRun, unloadPlan, carryoverByLoad
+  itemsLeftOnRun, unloadPlan, carryoverByLoad, isMyStop
 } from './fieldViews';
 
 // Grand Geneva's real pull sheet (231581508), as event_equipment rows.
@@ -325,5 +325,17 @@ describe('left on the truck from its last route', () => {
   it('no earlier run means nothing to take off', () => {
     const plan = { runs: [{ id: 'rT', truck_id: 'tWhite', run_date: '2026-11-11' }], loads: [{ id: 'T1', run_id: 'rT', sequence: 1 }], allocations: [], stops: [] };
     expect(carryoverByLoad(plan.runs, plan, {}, { plan: sat(), equipmentByEvent: satEquipment, checks: [] })).toEqual({});
+  });
+});
+
+describe('isMyStop', () => {
+  const run = { worker1_id: 'w1', worker2_id: 'w2' };
+  it('crew do every stop not handed to someone else', () => {
+    expect(isMyStop({}, run, 'w1')).toBe(true);
+    expect(isMyStop({ worker_id: 'd1' }, run, 'w1')).toBe(false);
+  });
+  it('anyone else only the stops handed to them', () => {
+    expect(isMyStop({ worker_id: 'd1' }, run, 'd1')).toBe(true);
+    expect(isMyStop({}, run, 'd1')).toBe(false);
   });
 });

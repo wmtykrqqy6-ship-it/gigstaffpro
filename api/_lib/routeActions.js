@@ -23,9 +23,12 @@ export function businessNow(now = new Date()) {
 }
 
 // Pure access rule. Returns an error message, or null if allowed.
-export function routeAccessError({ run, workerId, now }) {
+// The run's two-person team, or the person a stop is handed to
+// (run_stops.worker_id: a dealer who takes the truck out to deal and pick up).
+export function routeAccessError({ run, workerId, now, stop = null }) {
   if (!run) return 'Stop not found';
-  if (!workerId || (run.worker1_id !== workerId && run.worker2_id !== workerId)) {
+  const onStop = !!workerId && stop?.worker_id === workerId;
+  if (!onStop && (!workerId || (run.worker1_id !== workerId && run.worker2_id !== workerId))) {
     return 'You are not on this truck’s team';
   }
   const onDay = run.run_date === now.date;
@@ -37,7 +40,7 @@ export function routeAccessError({ run, workerId, now }) {
 async function loadStopAndRun(supabase, stopId) {
   const { data: stop, error } = await supabase
     .from('run_stops')
-    .select('id, run_id, stop_type, event_id, daily_runs(run_date, worker1_id, worker2_id)')
+    .select('id, run_id, stop_type, event_id, worker_id, daily_runs(run_date, worker1_id, worker2_id)')
     .eq('id', stopId)
     .maybeSingle();
   if (error) throw error;
@@ -55,7 +58,7 @@ export async function handleRouteCheck(supabase, params, now = businessNow()) {
   if (!stopId || !workerId) return { status: 400, body: { ok: false, error: 'stopId and workerId are required' } };
 
   const { stop, run } = await loadStopAndRun(supabase, stopId);
-  const denied = routeAccessError({ run, workerId, now });
+  const denied = routeAccessError({ run, workerId, now, stop });
   if (denied) return { status: stop ? 403 : 404, body: { ok: false, error: denied } };
 
   const checkType = CHECK_TYPE_FOR_STOP[stop.stop_type];
@@ -99,7 +102,7 @@ export async function handleRouteStopStatus(supabase, params, now = businessNow(
   if (!STOP_STATUSES.includes(status)) return { status: 400, body: { ok: false, error: 'Invalid status' } };
 
   const { stop, run } = await loadStopAndRun(supabase, stopId);
-  const denied = routeAccessError({ run, workerId, now });
+  const denied = routeAccessError({ run, workerId, now, stop });
   if (denied) return { status: stop ? 403 : 404, body: { ok: false, error: denied } };
 
   const { error } = await supabase.from('run_stops')

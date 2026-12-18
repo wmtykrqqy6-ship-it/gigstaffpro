@@ -91,7 +91,7 @@ describe('buildRouteReminder', () => {
 });
 
 // Fake Supabase REST + Resend.
-function fakeFetch({ sent = [], workers = Object.values(WORKERS), resendOk = true } = {}) {
+function fakeFetch({ sent = [], workers = Object.values(WORKERS), resendOk = true, stops = STOPS } = {}) {
   const calls = { resend: [], logged: [], paths: [] };
   const json = (data, status = 200) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(data) });
   const fetchImpl = (url, opts = {}) => {
@@ -104,7 +104,7 @@ function fakeFetch({ sent = [], workers = Object.values(WORKERS), resendOk = tru
     if (opts.method === 'POST') { calls.logged.push(JSON.parse(opts.body)); return json(null, 201); }
     if (path.startsWith('daily_runs')) return json([RUN]);
     if (path.startsWith('run_loads')) return json(LOADS);
-    if (path.startsWith('run_stops')) return json(STOPS);
+    if (path.startsWith('run_stops')) return json(stops);
     if (path.startsWith('route_reminders_sent')) return json(sent);
     if (path.startsWith('load_allocations')) return json(ALLOCS);
     if (path.startsWith('events')) return json([GENEVA]);
@@ -143,6 +143,22 @@ describe('sendRouteReminders', () => {
       { run_id: 'r1', worker_id: 'w1', run_date: TOMORROW },
       { run_id: 'r1', worker_id: 'w2', run_date: TOMORROW }
     ]);
+  });
+
+  it('a dealer who takes the truck out gets only their stops; the crew not those', async () => {
+    const stops = [
+      STOPS[0],
+      { id: 's3', run_id: 'r1', load_id: null, event_id: 'g', stop_type: 'work', sequence: 2, scheduled_start: '19:30', scheduled_end: '22:30', worker_id: 'd9' },
+      { ...STOPS[1], worker_id: 'd9' }
+    ];
+    const dealer = { id: 'd9', name: 'Dee Dealer', email: 'dee@example.com' };
+    const { fetchImpl, calls } = fakeFetch({ stops, workers: [...Object.values(WORKERS), dealer] });
+    const r = await sendRouteReminders({ now: AT_5PM, env: ENV, fetchImpl });
+    expect(r.sent).toBe(3);
+    expect(calls.resend.map(m => m.to[0])).toEqual(['dylan@example.com', 'william@example.com', 'dee@example.com']);
+    expect(calls.resend[0].subject).toMatch(/1 stop/);
+    expect(calls.resend[2].subject).toMatch(/2 stops/);
+    expect(calls.resend[2].text).not.toMatch(/with (Dylan|William) Finn/);
   });
 
   it('skips people already reminded and people without an email', async () => {

@@ -7,7 +7,7 @@ import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
 import { setupLabel } from '../../utils/setupTime';
 import { getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
 import { orderRunStops } from '../../utils/logistics/dispatch';
-import { stopItems, groupItems, checkTypeForStop, pickupUnlocked } from '../../utils/logistics/fieldViews';
+import { stopItems, groupItems, checkTypeForStop, pickupUnlocked, isMyStop } from '../../utils/logistics/fieldViews';
 import { TruckSwatch } from './CapacityDisplay';
 import { loadWorkerRoutes, loadEventEquipment, loadChecks, loadTrucks, isMissingSchemaError } from './logisticsData';
 
@@ -56,7 +56,7 @@ export default function CrewRoute({ worker, events = [], workers = [], assignmen
       const { mine, day } = await loadWorkerRoutes(worker.id, ymd(addDays(n, -1)), ymd(addDays(n, 7)));
       if (!mine.length) { setData({ mine, day }); return; }
       const eventIds = [...new Set([...day.stops.map(s => s.event_id), ...day.allocations.map(a => a.event_id)].filter(Boolean))];
-      const myStopIds = day.stops.filter(s => mine.some(r => r.id === s.run_id)).map(s => s.id);
+      const myStopIds = day.stops.filter(s => mine.some(r => r.id === s.run_id) && isMyStop(s, mine.find(r => r.id === s.run_id), worker.id)).map(s => s.id);
       const [rows, checkRows, trucks] = await Promise.all([loadEventEquipment(eventIds), loadChecks(myStopIds), loadTrucks()]);
       const byEvent = {};
       for (const r of rows) (byEvent[r.event_id] ||= []).push(r);
@@ -131,12 +131,13 @@ export default function CrewRoute({ worker, events = [], workers = [], assignmen
       {visibleRuns.map(run => {
         const truck = trucksById[run.truck_id];
         const teammateId = run.worker1_id === worker.id ? run.worker2_id : run.worker1_id;
-        const teammate = workersById[teammateId]?.name;
+        const teammate = (run.worker1_id === worker.id || run.worker2_id === worker.id) ? workersById[teammateId]?.name : null;
         const editable = canEdit(run.run_date);
         const isOpen = expanded[run.id] ?? editable;
+        const onCrew = run.worker1_id === worker.id || run.worker2_id === worker.id;
         const { ordered } = orderRunStops(
-          data.day.loads.filter(l => l.run_id === run.id),
-          data.day.stops.filter(s => s.run_id === run.id)
+          onCrew ? data.day.loads.filter(l => l.run_id === run.id) : [],
+          data.day.stops.filter(s => s.run_id === run.id && isMyStop(s, run, worker.id))
         );
         const done = ordered.filter(s => s.status === 'done').length;
         const tripsCount = data.day.loads.filter(l => l.run_id === run.id).length;
@@ -154,6 +155,7 @@ export default function CrewRoute({ worker, events = [], workers = [], assignmen
                     ? <span>in your own vehicle</span>
                     : truck && <span className="inline-flex items-center gap-1"><TruckSwatch color={truck.color} size={10} />{truck.name} truck</span>}
                   {teammate && <span>· with {teammate}</span>}
+                  {!(run.worker1_id === worker.id || run.worker2_id === worker.id) && <span>· you take it out for the evening</span>}
                   <span>· {ordered.length} stop{ordered.length === 1 ? '' : 's'}{tripsCount > 1 ? `, ${tripsCount} trips` : ''}</span>
                   {editable && ordered.length > 0 && <span>· {done}/{ordered.length} done</span>}
                 </p>

@@ -361,9 +361,10 @@ describe('planDay', () => {
         expect(plan.stops.find(x => x.stop_type === 'work')).toMatchObject({ run: { id: 'rB' }, event_id: 'A' });
       });
 
-      it("keeps the dealer's truck parked at their party during the shift", () => {
-        // D is dealt 18:00-21:00 by the dealer. E's setup is during that shift,
-        // so E can't ride on the dealer's truck.
+      it('busy day: the dealer takes a spare truck out instead of parking the delivery truck', () => {
+        // D is dealt 18:00-21:00. Yellow drops off D, then reloads for E
+        // (18:30-19:00), so the dealer can't ride with Yellow. Black isn't
+        // used, so the dealer takes it out alone: deals D and brings it back.
         const dealt = ev('D', { setup_start: '15:00', setup_end: '17:00', time: '18:00', end_time: '21:00' });
         const during = ev('E', { setup_start: '18:30', setup_end: '19:30', time: '20:00', end_time: '23:00' });
         const plan = run({
@@ -371,8 +372,45 @@ describe('planDay', () => {
           workers, positions, assignments: [deals('d2', 'D')], eventsById: { D: dealt, E: during }
         });
         expect(truckOf(plan, 'D')).toBe('tY');
-        expect(truckOf(plan, 'E')).toBe('tB');
-        expect(plan.newRuns.find(r => r.truck_id === 'tY').worker1_id).toBe('d2');
+        expect(truckOf(plan, 'E')).toBe('tY');
+        const black = plan.newRuns.find(r => r.truck_id === 'tB');
+        expect(black).toMatchObject({ worker1_id: 'd2', worker2_id: null, solo: true });
+        expect(plan.newLoads.some(l => l.run.key === black.key)).toBe(false);
+        const onBlack = plan.stops.filter(x => x.run.key === black.key).map(x => [x.stop_type, x.event_id, x.scheduled_start]);
+        expect(onBlack).toEqual(expect.arrayContaining([['work', 'D', '18:00'], ['pickup', 'D', '21:00']]));
+        expect(onBlack).toHaveLength(2);
+        expect(plan.newRuns.find(r => r.truck_id === 'tY').worker1_id).not.toBe('d2');
+        expect(plan.placed.find(p => p.eventId === 'D')).toMatchObject({ dealerTruckId: 'tB', dealerId: 'd2' });
+      });
+
+      it('busy day: the dealer takes a truck that is back from its day, as stops handed to them', () => {
+        // Yellow did M this morning (picked up 14:00) and is back by 15:30.
+        // D goes on Black, whose crew is full, so the dealer can't ride.
+        // The dealer takes Yellow out at 17:00 for D.
+        const m = ev('M', { setup_start: '09:00', setup_end: '10:00', time: '11:00', end_time: '14:00' });
+        const dealt = ev('D', { setup_start: '15:00', setup_end: '16:00', time: '18:00', end_time: '21:00' });
+        const day = {
+          runs: [
+            { id: 'rY', truck_id: 'tY', worker1_id: 'd1', worker2_id: 's2' },
+            { id: 'rB', truck_id: 'tB', worker1_id: 'z1', worker2_id: 'z2' }
+          ],
+          loads: [{ id: 'lY', run_id: 'rY', sequence: 1, depart_time: '08:30' }, { id: 'lB', run_id: 'rB', sequence: 1 }],
+          allocations: [{ load_id: 'lY', event_id: 'M', size_class: 'blackjack', quantity: 6 }],
+          stops: [
+            { id: 'sM', run_id: 'rY', load_id: 'lY', event_id: 'M', stop_type: 'deliver', sequence: 1, scheduled_start: '09:00', scheduled_end: '10:00' },
+            { id: 'pM', run_id: 'rY', load_id: null, event_id: 'M', stop_type: 'pickup', sequence: 2, scheduled_start: '14:00' }
+          ]
+        };
+        const plan = run({
+          events: [m, dealt], equipmentByEvent: { M: bj(6), D: bj(6) }, workers, positions,
+          assignments: [deals('d2', 'D')], eventsById: { M: m, D: dealt }, day
+        });
+        expect(plan.allocations.every(a => a.load.id === 'lB')).toBe(true);
+        expect(plan.newRuns).toEqual([]);
+        const handed = plan.stops.filter(x => x.worker_id === 'd2').map(x => [x.run.id, x.stop_type, x.event_id]);
+        expect(handed).toEqual(expect.arrayContaining([['rY', 'work', 'D'], ['rY', 'pickup', 'D']]));
+        expect(handed).toHaveLength(2);
+        expect(plan.stops.some(x => x.run.id === 'rB' && x.stop_type === 'pickup')).toBe(false);
       });
 
       it("waits to pick up another party until the dealer's party is over", () => {
