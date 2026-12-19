@@ -17,6 +17,7 @@ import { createRateLimiter, getClientIp } from './_lib/rateLimit.js';
 import { handleRouteCheck, handleRouteStopStatus } from './_lib/routeActions.js';
 import { handleHideEvent, handleUnhideEvent, handleListHiddenEvents } from './_lib/hiddenEvents.js';
 import { handleSetMeetingPoint } from './_lib/meetingPoint.js';
+import { handleVenueFiles } from './_lib/venueFiles.js';
 import { bearerToken, resolveWorkerIdentity, decideWorkerAccess, workerAuthEnforced } from './_lib/verifyWorker.js';
 import { handlePushConfig, handleSavePushSubscription, handleRemovePushSubscription, handleListMessages } from './_lib/push.js';
 import { localPriorityBlock } from './_lib/localPriority.js';
@@ -682,6 +683,9 @@ export default async function handler(req, res) {
         break;
       case 'setMeetingPoint':
         result = await handleSetMeetingPoint(supabase, params);
+        break;
+      case 'venueFiles':
+        result = await handleVenueFiles(supabase, params);
         break;
       case 'pushConfig':
         result = handlePushConfig();

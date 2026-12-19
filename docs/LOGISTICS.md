@@ -203,6 +203,24 @@ Each event can have a **setup time or window** (Edit Event > Setup Time:
 - Shown as "Setup 3:00 PM–5:00 PM" on the Dispatch board, the load sheet,
   and the crew's route on the delivery stop (`src/utils/setupTime.js`).
 
+## Venue files (2026-12-19)
+
+Dylan, 2026-12-18: "is there a way to add files to each team? i have alot of venues that want to give
+us a layout." He chose to attach files to the **venue**, reused: a file added on one event shows on every
+party at the same address (matched like "Drop-off takes": lowercase, punctuation and spacing ignored).
+
+- **Add / remove:** Edit Event > "Venue files" (under Drop-off takes), once the address is filled in.
+  PDFs or photos (JPG, PNG, WebP, HEIC), up to 20 MB each. Removing a file removes it from every party
+  at that venue.
+- **Where it shows:** the load sheet (names, click to open) and the setup crew's route in the worker
+  portal (deliver and work stops, "Venue layout" links).
+- **Who can open them:** files are in a private Storage bucket (`venue-files`) and the `venue_files`
+  table; both are admins only. The crew gets links from `api/worker-actions.js` (`venueFiles`,
+  `api/_lib/venueFiles.js`) that expire in an hour, only if they are on a truck (team or handed the stop)
+  that stops at the party, from the day before the route. Same trust model as the other worker actions:
+  until worker logins are enforced (docs/WORKER_AUTH.md), a legacy-PIN worker id isn't proven.
+- **SQL:** `20261219120000_add_venue_files.sql`.
+
 ## Plan this day for me (2026-12-17)
 
 Dylan found the dispatch board confusing and asked for auto routing: "it looks at delivery windows

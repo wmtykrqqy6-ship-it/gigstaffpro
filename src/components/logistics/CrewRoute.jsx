@@ -3,6 +3,7 @@ import { workerFetch } from '../../utils/workerApi';
 import { Truck, MapPin, Navigation, CheckCircle, Circle, ChevronDown, ChevronRight, Minus, Plus, Users, Clock } from 'lucide-react';
 import { useToast } from '../ui/Toast';
 import MeetingPointCard from '../MeetingPointCard';
+import CrewVenueFiles from './CrewVenueFiles';
 import { parseDateSafe, formatTime } from '../../utils/dateHelpers';
 import { setupLabel } from '../../utils/setupTime';
 import { getPositionLabel, isAssignmentFilled } from '../../utils/positionHelpers';
@@ -284,6 +285,11 @@ function RouteStop({ number, stop, prevLoadId, tripNumber, event, items, checks,
           {/* The setup crew gets there first: they can drop the meeting-point pin */}
           {event && stop.stop_type !== 'pickup' && (
             <MeetingPointCard event={event} worker={worker} canSet className="mt-2" />
+          )}
+
+          {/* Layouts the venue sent us (docs/LOGISTICS.md, "Venue files") */}
+          {event?.id && stop.stop_type !== 'pickup' && (
+            <CrewVenueFiles eventId={event.id} workerId={worker?.id} className="mt-2" />
           )}
 
           {stop.stop_type === 'work' && (
