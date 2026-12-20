@@ -7,6 +7,7 @@ import { checkLoad, orderRunStops } from '../../utils/logistics/dispatch';
 import { buildLoadSheet, groupItems } from '../../utils/logistics/fieldViews';
 import { STATUS_STYLES, TruckSwatch } from './CapacityDisplay';
 import UnloadFirst from './UnloadFirst';
+import VenueFiles from './VenueFiles';
 
 // Warehouse load sheet(s): one page per trip. Rendered in a portal on
 // <body> so that, with body.printing-sheet set, print CSS in index.css hides
@@ -92,6 +93,7 @@ export default function LoadSheet({ open, onClose, date, sheets = [], ctx, stops
                       <span className="text-xs text-gray-600 ml-auto whitespace-nowrap">Delivery stop {block.deliveryOrder}</span>
                     </div>
                     {ev?.address && <div className="text-xs text-gray-600 px-2 mt-0.5">{ev.address}{ev.time ? ` · party ${formatTime(ev.time, timeFormat)}` : ''}{ev.setup_start ? ` · ${setupLabel(ev, timeFormat)}` : ''}</div>}
+                    {ev?.address && <VenueFiles address={ev.address} readOnly className="px-2 mt-1 text-xs" />}
                     <div className="mt-1">
                       {groupItems(block.items).map(item => (
                         <div key={item.key} className="px-2">

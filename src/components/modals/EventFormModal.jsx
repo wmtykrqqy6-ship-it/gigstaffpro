@@ -9,6 +9,7 @@ import { getPositionKey } from '../../utils/positionHelpers';
 import { SUCCESS_MESSAGES, ERROR_MESSAGES, STATUS } from '../../constants';
 import AddressAutocomplete from '../AddressAutocomplete';
 import EventDeliveryTimes from '../logistics/EventDeliveryTimes';
+import VenueFiles from '../logistics/VenueFiles';
 import { eventPositionOptions } from '../../utils/logistics/dispatch';
 import MeetingPointMap from '../MeetingPointMap';
 import { coordsFromMapsUrl, pinUrl } from '../../utils/meetingPoint';
@@ -744,6 +745,9 @@ export default function EventFormModal({
                       Used by Logistics &gt; Plan this day for me. Minutes for each level are under Logistics &gt; Trucks. Set it once for a venue and later parties there use it too.
                     </p>
                   </div>
+
+                  {/* Layouts the venue sent us, saved to the address (docs/LOGISTICS.md, "Venue files") */}
+                  <VenueFiles address={formData.address} className="md:col-span-2 min-w-0" />
                 </div>
               </div>
 
